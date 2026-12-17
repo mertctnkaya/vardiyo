@@ -1,16 +1,22 @@
-import { useEffect, useState } from 'react';
-import { useAppStore } from '../../store/useAppStore';
-import { subscribeToSyncState, processSyncQueue } from '../../services/syncService';
-import { getSyncQueueCount, getSyncQueue, clearSyncQueue } from '../../services/offlineStorage';
+import { useEffect, useRef, useState } from 'react';
+import { useAppStore, isAdminUser } from '../../store/useAppStore';
+import { subscribeToSyncState, processSyncQueue, retryFailedSyncItems } from '../../services/syncService';
+import { getSyncQueueCount, getSyncQueue, clearSyncQueue, removeFromSyncQueue } from '../../services/offlineStorage';
 
 export default function OfflineSyncIndicator() {
-  const { user, settings, isOnline, setIsOnline, pendingSyncCount, setPendingSyncCount } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const isOnline = useAppStore((s) => s.isOnline);
+  const setIsOnline = useAppStore((s) => s.setIsOnline);
+  const pendingSyncCount = useAppStore((s) => s.pendingSyncCount);
+  const setPendingSyncCount = useAppStore((s) => s.setPendingSyncCount);
   const [isSyncing, setIsSyncing] = useState(false);
   const [showSyncedSuccess, setShowSyncedSuccess] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasActiveRef = useRef(false);
 
   useEffect(() => {
-    // Initial count
     if (user?.id) {
       const initialCount = getSyncQueueCount(user.id);
       setPendingSyncCount(initialCount);
@@ -27,8 +33,9 @@ export default function OfflineSyncIndicator() {
       setIsOnline(false);
     };
 
-    const handleQueueUpdated = (e: any) => {
-      const count = e?.detail?.count ?? (user?.id ? getSyncQueueCount(user.id) : 0);
+    const handleQueueUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ count?: number }>;
+      const count = customEvent?.detail?.count ?? (user?.id ? getSyncQueueCount(user.id) : 0);
       setPendingSyncCount(count);
     };
 
@@ -40,10 +47,13 @@ export default function OfflineSyncIndicator() {
       setIsSyncing(syncing);
       setPendingSyncCount(pendingCount);
 
-      if (!syncing && pendingCount === 0 && !showSyncedSuccess) {
+      if (syncing || pendingCount > 0) {
+        wasActiveRef.current = true;
+      } else if (wasActiveRef.current && !syncing && pendingCount === 0) {
+        wasActiveRef.current = false;
         setShowSyncedSuccess(true);
-        const timer = setTimeout(() => setShowSyncedSuccess(false), 2500);
-        return () => clearTimeout(timer);
+        if (successTimerRef.current) clearTimeout(successTimerRef.current);
+        successTimerRef.current = setTimeout(() => setShowSyncedSuccess(false), 2500);
       }
     });
 
@@ -52,8 +62,11 @@ export default function OfflineSyncIndicator() {
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('vardiyo-sync-queue-updated', handleQueueUpdated);
       unsubscribe();
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+      }
     };
-  }, [user?.id, setIsOnline, setPendingSyncCount, showSyncedSuccess]);
+  }, [user?.id, setIsOnline, setPendingSyncCount]);
 
   // Durum 1: İnternet var ve bekleyen hiçbir işlem yok
   if (isOnline && pendingSyncCount === 0 && !isSyncing && !showSyncedSuccess) {
@@ -88,6 +101,7 @@ export default function OfflineSyncIndicator() {
 
   // Durum 4: Çevrimdışı (Offline) veya Hata Durumunda Bekleyen
   const queue = user?.id ? getSyncQueue(user.id) : [];
+  const hasFailed = queue.some((i) => i.status === 'failed');
 
   return (
     <>
@@ -115,13 +129,34 @@ export default function OfflineSyncIndicator() {
               <span className="text-amber-400">⚠️</span> Bekleyen İşlemler
             </h3>
             <p className="text-sm text-base-content/70 mb-4">
-              Aşağıdaki işlemler cihazınızda kaydedildi ancak henüz buluta aktarılamadı. İnternetiniz açık olduğu halde bu liste boşalmıyorsa, bir veritabanı kısıtlamasına (hataya) takılmış olabilir.
+              Aşağıdaki işlemler cihazınızda kaydedildi ancak henüz buluta aktarılamadı. Hatalı bir kaydı listeden kaldırarak diğerlerinin eşitlenmesini sağlayabilirsiniz.
             </p>
 
-            <ul className="text-xs space-y-2 mb-6 max-h-40 overflow-y-auto">
-              {queue.map((item, i) => (
-                <li key={i} className="bg-base-200 p-2 rounded border border-base-300 font-mono text-base-content/80 flex flex-col gap-1">
-                  <span className="font-bold text-amber-500">{item.type}</span>
+            <ul className="text-xs space-y-2 mb-6 max-h-48 overflow-y-auto">
+              {queue.map((item) => (
+                <li
+                  key={item.id}
+                  className={`bg-base-200 p-2 rounded border font-mono text-base-content/80 flex flex-col gap-1 ${
+                    item.status === 'failed' ? 'border-red-500/50' : 'border-base-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-bold ${item.status === 'failed' ? 'text-red-400' : 'text-amber-500'}`}>
+                      {item.type} {item.status === 'failed' ? '(Hatalı)' : ''}
+                    </span>
+                    {user?.id && (
+                      <button
+                        type="button"
+                        onClick={() => removeFromSyncQueue(user.id, item.id)}
+                        className="text-[10px] text-red-400 hover:text-red-300 underline"
+                      >
+                        Kaldır
+                      </button>
+                    )}
+                  </div>
+                  {item.lastError && (
+                    <span className="text-[10px] text-red-300/90 break-words">{item.lastError}</span>
+                  )}
                   <span className="text-[10px] text-base-content/50 truncate">
                     {JSON.stringify(item.payload)}
                   </span>
@@ -133,12 +168,15 @@ export default function OfflineSyncIndicator() {
               <button
                 className="btn btn-warning w-full shadow-lg shadow-warning/20"
                 onClick={() => {
-                  if (user?.id) processSyncQueue(user.id);
+                  if (user?.id) {
+                    if (hasFailed) retryFailedSyncItems(user.id);
+                    else processSyncQueue(user.id);
+                  }
                 }}
               >
                 Tekrar Senkronize Etmeyi Dene
               </button>
-              {(settings?.role === 'admin' || user?.email === 'm3rt7132@gmail.com') && (
+              {isAdminUser(user, settings) && (
                 <button
                   className="btn btn-error w-full shadow-lg shadow-error/20"
                   onClick={() => {

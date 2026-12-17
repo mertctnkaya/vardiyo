@@ -1,7 +1,9 @@
 import Icon from '../shared/Icon';
+import { isNative } from '../../utils/isNative';
 import type { NotificationSectionProps } from '../../types';
 
 export default function NotificationSection({ notificationStatus, onRequestPermission, prefs, onToggle }: NotificationSectionProps) {
+  const native = isNative();
 
   const toggleClass = "toggle bg-red-500 border-red-500 hover:bg-red-600 hover:border-red-600 checked:bg-emerald-500 checked:border-emerald-500 checked:hover:bg-emerald-600 checked:hover:border-emerald-600 [--tglbg:white]";
 
@@ -16,7 +18,11 @@ export default function NotificationSection({ notificationStatus, onRequestPermi
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-base-200 p-4 rounded-xl border border-emerald-500/70 mb-8">
           <div>
             <h4 className="font-bold text-base-content text-lg">Cihaz Bildirimleri (Push Notifications)</h4>
-            <p className="text-sm text-base-content/60 mt-1 max-w-md">Tarayıcı üzerinden anlık bildirim alabilmek için cihaz izni gereklidir.</p>
+            <p className="text-sm text-base-content/60 mt-1 max-w-md">
+              {native
+                ? 'Cihaz üzerinden anlık vardiya ve hatırlatıcı bildirimleri alabilmek için bildirim izni gereklidir.'
+                : 'Tarayıcı üzerinden anlık bildirim alabilmek için cihaz izni gereklidir.'}
+            </p>
           </div>
           <div>
             {notificationStatus === 'default' && (
@@ -37,7 +43,9 @@ export default function NotificationSection({ notificationStatus, onRequestPermi
                   <span className="font-bold">Engellendi</span>
                 </div>
                 <span className="text-[10px] text-red-400/80 max-w-[200px] leading-tight">
-                  * Tarayıcı kilit (🔒) ikonuna tıklayıp engeli kaldırmalısınız.
+                  {native
+                    ? '* Telefonunuzun Ayarlar > Bildirimler menüsünden Vardiyo bildirimlerine izin verin.'
+                    : '* Tarayıcı kilit (🔒) ikonuna tıklayıp engeli kaldırmalısınız.'}
                 </span>
               </div>
             )}

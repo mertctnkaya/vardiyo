@@ -1,6 +1,6 @@
 import type { CalendarGridProps } from '../../types';
 import { getLocalDateString } from '../../utils/dateUtils';
-import { TURKISH_HOLIDAYS_2026 } from '../../constants/holidays';
+import { getTurkishHoliday } from '../../constants/holidays';
 import { DAYS_OF_WEEK } from '../../constants/calendar';
 
 export default function CalendarGrid({
@@ -39,7 +39,7 @@ export default function CalendarGrid({
                     const dayPaused = isDatePaused(item.date); // BUGÜN DURAKLATILMIŞ MI?
 
                     const dateKeyStr = getLocalDateString(item.date);
-                    const holidayName = TURKISH_HOLIDAYS_2026[dateKeyStr];
+                    const holidayName = getTurkishHoliday(dateKeyStr);
                     const logStatus = workLogs[dateKeyStr]?.status;
 
                     let cellBg = "bg-[#1e2329] hover:bg-[#2a3038] cursor-pointer";
@@ -88,7 +88,7 @@ export default function CalendarGrid({
                                 date: item.date, shiftName: shift.name, isNightShift: shift.isNight,
                                 isOffDay: shift.isOffDay, isPast, isCurrentMonth: item.isCurrentMonth, shiftId: shift.id
                             }, isBeforeEmployment)}
-                            className={`relative min-h-[5rem] sm:min-h-[7rem] p-2 border-r border-b border-base-300 transition-colors duration-200 flex flex-col justify-start ${cellBg} ${index % 7 === 6 ? 'border-r-0' : ''}
+                            className={`relative min-h-[3.75rem] sm:min-h-[7rem] p-1.5 sm:p-2 border-r border-b border-base-300 transition-all duration-150 active:scale-[0.97] flex flex-col justify-start ${cellBg} ${index % 7 === 6 ? 'border-r-0' : ''}
                                         ${dayPaused ? 'opacity-40 grayscale bg-base-300 border-base-300/50 pointer-events-none' : ''}`}
                         >
                             {dayPaused && item.isCurrentMonth && (
@@ -100,10 +100,11 @@ export default function CalendarGrid({
                             )}
                             {holidayName && (
                                 <div className="absolute top-1 right-1 z-20 group">
-                                    <span className="text-[10px] sm:text-[11px] font-bold text-yellow-300 bg-yellow-900/60 px-1.5 py-0.5 rounded shadow-lg border border-yellow-500/40 cursor-help flex items-center justify-center">
-                                        🇹🇷 Tatil
+                                    <span className="text-[10px] sm:text-[11px] font-bold text-yellow-300 bg-yellow-900/60 px-1 sm:px-1.5 py-0.5 rounded shadow-lg border border-yellow-500/40 cursor-help flex items-center justify-center">
+                                        <span className="sm:hidden">🇹🇷</span>
+                                        <span className="hidden sm:inline">🇹🇷 Tatil</span>
                                     </span>
-                                    <div className="absolute bottom-full right-0 mb-1.5 w-48 p-2 bg-yellow-900/95 border border-yellow-500/50 rounded-lg shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-50">
+                                    <div className="hidden sm:block absolute bottom-full right-0 mb-1.5 w-48 p-2 bg-yellow-900/95 border border-yellow-500/50 rounded-lg shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-50">
                                         <p className="text-xs font-bold text-yellow-400">{holidayName}</p>
                                     </div>
                                 </div>
@@ -136,9 +137,16 @@ export default function CalendarGrid({
                             </div>
 
                             {!isBeforeEmployment && (
-                                <div className={`mt-auto text-[10px] sm:text-xs font-semibold truncate opacity-80 ${textColor}`}>
-                                    {displayName}
-                                </div>
+                                <>
+                                    <div className={`hidden sm:block mt-auto text-xs font-semibold truncate opacity-80 ${textColor}`}>
+                                        {displayName}
+                                    </div>
+                                    {workLogs[dateKeyStr]?.hours > 0 && (
+                                        <span className={`sm:hidden mt-auto text-[10px] font-bold leading-none ${textColor}`}>
+                                            {logStatus === 'overtime' ? `+${workLogs[dateKeyStr].hours}s` : `-${workLogs[dateKeyStr].hours}s`}
+                                        </span>
+                                    )}
+                                </>
                             )}
                         </div>
                     );

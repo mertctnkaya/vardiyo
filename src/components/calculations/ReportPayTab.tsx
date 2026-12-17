@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { calculateReportPay, type ReportPayResult } from '../../core/laborCalculators';
 
 export default function ReportPayTab() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [grossSalary, setGrossSalary] = useState<string>(() => {
     return settings?.daily_wage ? (settings.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '';
   });
   const [reportDays, setReportDays] = useState<string>('');
   const [treatmentType, setTreatmentType] = useState<'ayakta' | 'yatarak'>('ayakta');
 
-  const [result, setResult] = useState<any>(null);
-
-
+  const [result, setResult] = useState<ReportPayResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleCalculate = () => {
@@ -29,23 +28,7 @@ export default function ReportPayTab() {
       return;
     }
 
-    if (days < 3) {
-      setResult({ error: 'SGK, 3 günden az (1 veya 2 günlük) raporlar için işgöremezlik ödeneği yatırmaz. Bu günlerin ücreti işveren insiyatifindedir.' });
-      return;
-    }
-
-    const dailyGross = gross / 30;
-    const paidDays = days - 2;
-    const rate = treatmentType === 'ayakta' ? (2 / 3) : (1 / 2);
-    const sgkPayment = dailyGross * rate * paidDays;
-
-    setResult({
-      dailyGross: dailyGross.toFixed(2),
-      paidDays,
-      unpaidDays: 2,
-      sgkPayment: sgkPayment.toFixed(2),
-      error: null
-    });
+    setResult(calculateReportPay({ grossSalary: gross, reportDays: days, treatmentType }));
   };
 
   return (
@@ -128,6 +111,9 @@ export default function ReportPayTab() {
                 <div className="text-center p-4 sm:p-6 bg-gradient-to-br from-indigo-900/40 to-purple-900/40 border border-indigo-500/30 rounded-2xl relative overflow-hidden">
                   <p className="text-xs sm:text-sm font-bold text-indigo-300 mb-2">SGK TARAFINDAN YATIRILACAK TUTAR</p>
                   <p className="text-3xl sm:text-4xl font-black text-white">₺ {result.sgkPayment}</p>
+                  {result.isSgkCapped && (
+                    <p className="text-[10px] text-amber-400 mt-1">* 2026 SGK tavanı (297.270 ₺) uygulanmıştır.</p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:gap-4">

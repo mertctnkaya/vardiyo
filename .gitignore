@@ -26,3 +26,8 @@ GEMINI.md
 GIT_REHBERI.md
 test_rpc.js
 vardiyo_dicipline.md
+
+# Firebase
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
+*-firebase-adminsdk-*.json

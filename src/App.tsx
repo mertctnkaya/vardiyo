@@ -24,39 +24,30 @@ const TermsOfService = lazy(() => import('./pages/terms'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const CVBuilderPage = lazy(() => import('./pages/cv-builder'));
 import { useAppStore } from './store/useAppStore';
-import { initRevenueCat, checkIsPro, getCustomerInfo, REVENUECAT_ENTITLEMENT } from './services/revenuecat';
-import { updateUserSettings } from './services/dbService';
+import { initRevenueCat, checkIsPro } from './services/revenuecat';
+import { isNative } from './utils/isNative';
 
 export default function App() {
-  const { user, settings, setSettings, setIsRevenueCatPro } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const setIsRevenueCatPro = useAppStore((s) => s.setIsRevenueCatPro);
 
   useEffect(() => {
     const setupRevenueCat = async () => {
       await initRevenueCat(user?.id);
       const isPro = await checkIsPro();
       setIsRevenueCatPro(isPro);
-
-      if (isPro && user) {
-        const customerInfo = await getCustomerInfo();
-        const entitlement = customerInfo?.entitlements.active[REVENUECAT_ENTITLEMENT];
-        const expirationDate = entitlement?.expirationDate || '2099-12-31T23:59:59Z';
-
-        if (!settings?.premium_until || new Date(settings.premium_until) < new Date(expirationDate)) {
-          const { data } = await updateUserSettings(user.id, {
-            role: settings?.role === 'admin' ? 'admin' : 'premium',
-            premium_until: expirationDate,
-          });
-          if (data) setSettings(data);
-        }
-      }
     };
     setupRevenueCat();
-  }, [user?.id, setIsRevenueCatPro, settings?.premium_until, settings?.role, setSettings]);
+  }, [user?.id, setIsRevenueCatPro]);
 
   return (
     <BrowserRouter>
-      <Analytics />
-      <SpeedInsights />
+      {!isNative() && (
+        <>
+          <Analytics />
+          <SpeedInsights />
+        </>
+      )}
       <Routes>
         <Route path="/" element={<MainLayout />}>
           <Route index element={<Landing />} />

@@ -34,9 +34,10 @@ export default function ShiftSystemSection({
       setShiftPattern([]);
       if (val === '3-shift' || val === '2-shift') {
         setRestDays([0]); // 3 veya 2 vardiya seçildiğinde izin gününü zorunlu olarak Pazar (0) yap
-      } else if (val === 'fixed' || val === 'yevmiye') {
-        setRestDays([0, 6]); // Sabit veya Yevmiye seçildiğinde Cumartesi (6) ve Pazar (0) default izin
+      } else if (val === 'fixed') {
+        setRestDays([0, 6]); // Sabit seçildiğinde Cumartesi (6) ve Pazar (0) default izin
       }
+      // Yevmiye seçildiğinde mevcut restDays korunur; diğer sistemlere dönüşte ayar kaybolmaz.
     }
   };
 
@@ -54,8 +55,8 @@ export default function ShiftSystemSection({
     }
   };
 
-  const hideRestDaySelector = ['3-shift', '2-shift', '4-shift-222', '12-36', '24-48'].includes(workType);
-  const maxAllowedDays = (workType === 'fixed' || workType === 'yevmiye') ? 2 : 1;
+  const hideRestDaySelector = ['3-shift', '2-shift', '4-shift-222', '12-36', '24-48', 'yevmiye'].includes(workType);
+  const maxAllowedDays = workType === 'fixed' ? 2 : 1;
 
   return (
     <div>
@@ -107,15 +108,17 @@ export default function ShiftSystemSection({
           </div>
         )}
 
-        <div className="form-control w-full">
-          <label className="label pb-1"><span className="label-text font-bold text-base-content/80">Gündüz / Başlangıç Saati</span></label>
-          <input type="time" className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500" value={shiftStartTime} onChange={(e) => setShiftStartTime(e.target.value)} />
-          <div className="p-1 mt-1">
-            <span className="text-xs text-base-content/50 whitespace-normal block leading-snug">
-              Sabah vardiyasına veya mesaiye başladığınız saati (Örn: 08:00) seçin.
-            </span>
+        {workType !== 'yevmiye' && (
+          <div className="form-control w-full">
+            <label className="label pb-1"><span className="label-text font-bold text-base-content/80">Gündüz / Başlangıç Saati</span></label>
+            <input type="time" className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500" value={shiftStartTime} onChange={(e) => setShiftStartTime(e.target.value)} />
+            <div className="p-1 mt-1">
+              <span className="text-xs text-base-content/50 whitespace-normal block leading-snug">
+                Sabah vardiyasına veya mesaiye başladığınız saati (Örn: 08:00) seçin.
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         {workType === 'fixed' && (
           <div className="form-control w-full animate-fade-in">

@@ -252,7 +252,7 @@ export default function CVPdfDocument({ data }: CVPdfDocumentProps) {
     if (!text) return [];
     return text.split(/\r?\n/).map(line => {
       // Baştaki boşluk, tire, yıldız, nokta ve çeşitli utf-8 madde işaretlerini temizle
-      return line.replace(/^[\s\-\*•·◦]+/, '').trim();
+      return line.replace(/^[\s\-*•·◦]+/, '').trim();
     }).filter(line => line.length > 0);
   };
 

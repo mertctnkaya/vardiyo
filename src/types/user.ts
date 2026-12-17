@@ -1,3 +1,5 @@
+import type { YevmiyePaymentConfig, YevmiyePaymentFrequency } from './yevmiye';
+
 export interface NotificationPreferences {
   shift_changes: boolean;
   holidays: boolean;
@@ -46,9 +48,14 @@ export interface UserSettings {
   // Yevmiye özel alanlar
   daily_yevmiye?: number;
   yevmiye_base_hours?: number;
-  payment_frequency?: 'weekly' | 'biweekly' | 'daily';
+  payment_frequency?: YevmiyePaymentFrequency;
   payment_day_of_week?: number;
+  yevmiye_payment_config?: YevmiyePaymentConfig | null;
   frozen_months?: string[];
+
+  // Bildirim token'ları
+  fcm_token?: string | null;
+  fcm_platform?: string | null;
 
   // Kümülatif Vergi Matrahı Devri
   starting_tax_base?: number;

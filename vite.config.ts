@@ -8,7 +8,14 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       workbox: {
-        maximumFileSizeToCacheInBytes: 5000000 // 5 MB to allow pdf generator chunk
+        maximumFileSizeToCacheInBytes: 2000000,
+        globIgnores: [
+          '**/vendor-pdf-*.js',
+          '**/vendor-charts-*.js',
+          '**/admin-*.js',
+          '**/CVPdf*.js',
+          '**/pdfGenerator-*.js',
+        ],
       },
       manifest: {
         name: 'vardiyo',
@@ -34,9 +41,6 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('@react-pdf')) {
               return 'vendor-pdf';
-            }
-            if (id.includes('html2canvas')) {
-              return 'vendor-html2canvas';
             }
             if (id.includes('recharts') || id.includes('d3-')) {
               return 'vendor-charts';

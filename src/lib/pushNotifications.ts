@@ -5,7 +5,7 @@ const publicVapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
-  const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const rawData = window.atob(base64);
   const outputArray = new Uint8Array(rawData.length);
   for (let i = 0; i < rawData.length; ++i) {
@@ -22,7 +22,7 @@ export async function registerAndSubscribeToPush(userId: string) {
 
   try {
     const registrations = await navigator.serviceWorker.getRegistrations();
-    for (let reg of registrations) {
+    for (const reg of registrations) {
       await reg.unregister();
     }
 
@@ -65,20 +65,9 @@ export async function registerAndSubscribeToPush(userId: string) {
 
 export async function sendTestNotification(userId: string) {
   try {
-    const { data, error } = await supabase
-      .from('user_settings')
-      .select('push_subscription')
-      .eq('user_id', userId)
-      .single();
-
-    if (error || !data?.push_subscription) {
-      useToastStore.getState().addToast("Cihaz aboneliği bulunamadı. Lütfen önce bildirim izni verin.", 'warning');
-      return;
-    }
-
     const { error: funcError } = await supabase.functions.invoke('send-push', {
       body: {
-        subscription: data.push_subscription,
+        targetUserId: userId,
         payload: {
           title: "🚀 Test Başarılı!",
           message: "Vardiyo bildirim sistemi cihazınızda kusursuz çalışıyor.",
@@ -89,9 +78,7 @@ export async function sendTestNotification(userId: string) {
 
     if (funcError) {
       console.error("Postacı (Edge Function) hatası:", funcError);
-      useToastStore.getState().addToast("Bildirim gönderilemedi. Konsolu kontrol edin.", 'error');
-    } else {
-      console.log("Mektup postacıya teslim edildi!");
+      useToastStore.getState().addToast("Bildirim gönderilemedi. Önce bildirim izni verdiğinizden emin olun.", 'error');
     }
   } catch (err) {
     console.error("Test sırasında beklenmeyen hata:", err);

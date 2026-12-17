@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { isNative } from '../utils/isNative';
 import Alert from '../components/shared/Alert';
 
 export default function ForgotPassword() {
@@ -17,16 +18,31 @@ export default function ForgotPassword() {
     setLoading(true);
     setMessage(null);
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/update-password`,
-    });
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: isNative()
+          ? 'https://vardiyo.vercel.app/update-password'
+          : `${window.location.origin}/update-password`,
+      });
 
-    if (error) {
-      setMessage({ type: 'error', text: 'Hata: ' + error.message });
-    } else {
-      setMessage({ type: 'success', text: 'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Lütfen gelen kutunuzu (ve spam klasörünü) kontrol edin.' });
+      if (error) {
+        const rawMsg = typeof error.message === 'string' ? error.message.trim() : '';
+        const status = (error as { status?: number }).status;
+        if (status === 429 || rawMsg.toLowerCase().includes('rate limit') || rawMsg.toLowerCase().includes('seconds')) {
+          setMessage({ type: 'error', text: 'Çok fazla şifre sıfırlama denemesi yaptınız. Lütfen 1-2 dakika bekleyip tekrar deneyin.' });
+        } else if (!rawMsg || rawMsg === '{}') {
+          setMessage({ type: 'error', text: 'Şifre sıfırlama bağlantısı gönderilemedi. Lütfen internet bağlantınızı ve e-posta adresinizi kontrol edip tekrar deneyin.' });
+        } else {
+          setMessage({ type: 'error', text: 'Hata: ' + rawMsg });
+        }
+      } else {
+        setMessage({ type: 'success', text: 'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Lütfen gelen kutunuzu (ve spam klasörünü) kontrol edin.' });
+      }
+    } catch {
+      setMessage({ type: 'error', text: 'Şifre sıfırlama bağlantısı gönderilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.' });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -49,7 +65,7 @@ export default function ForgotPassword() {
             <input
               type="email"
               placeholder="ornek@mail.com"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500"
+              className="input input-bordered w-full h-12 px-4 bg-base-200 focus:ring-2 focus:ring-indigo-500"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

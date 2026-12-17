@@ -27,7 +27,7 @@ export default function StepSkills() {
   };
 
   const handleAddCustomSkill = () => {
-    let cleanName = customSkillInput.trim();
+    const cleanName = customSkillInput.trim();
     if (cleanName.length < 2) return;
 
     if (cleanName.length > 50) {

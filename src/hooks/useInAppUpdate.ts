@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { AppUpdate } from '@capawesome/capacitor-app-update';
 import { isNative } from '../utils/isNative';
 import { useToastStore } from '../store/useToastStore';
@@ -7,7 +8,6 @@ export const useInAppUpdate = () => {
   const addToast = useToastStore((state) => state.addToast);
 
   useEffect(() => {
-    // Sadece Mobil (Native) ortamda çalışır
     if (!isNative()) return;
 
     const checkAndApplyUpdate = async () => {
@@ -16,6 +16,10 @@ export const useInAppUpdate = () => {
 
         // 2: UPDATE_AVAILABLE
         if (info.updateAvailability === 2) {
+          if (Capacitor.getPlatform() === 'ios') {
+            await AppUpdate.openAppStore();
+            return;
+          }
 
           if (info.flexibleUpdateAllowed) {
             await AppUpdate.startFlexibleUpdate();
@@ -35,7 +39,7 @@ export const useInAppUpdate = () => {
           }
         }
       } catch (error) {
-        console.error('Google Play In-App Update Hatası:', error);
+        console.error('In-App Update Hatası:', error);
       }
     };
 

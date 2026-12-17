@@ -1,15 +1,18 @@
 import { supabase } from '../lib/supabaseClient';
-import { 
-  getCachedSettings, 
+import {
+  getCachedSettings,
   setCachedSettings,
-  getCachedWorkLogs, 
-  updateSingleCachedWorkLog, 
+  getCachedWorkLogs,
+  updateSingleCachedWorkLog,
   deleteSingleCachedWorkLog,
   mergeCachedWorkLogs,
+  reconcileMonthCachedWorkLogs,
+  getPendingWorkLogDates,
   deleteCachedMonthWorkLogs,
   getCachedReminders,
   setCachedReminders,
-  addToSyncQueue 
+  removePendingTempReminder,
+  addToSyncQueue
 } from './offlineStorage';
 import type { Reminder, UserSettings } from '../types';
 import { useToastStore } from '../store/useToastStore';
@@ -25,13 +28,40 @@ export interface DbVoidResult {
 
 const isNetworkOffline = () => typeof navigator !== 'undefined' && !navigator.onLine;
 
+/**
+ * Kalıcı veritabanı/RLS/validasyon hatalarını (4xx, PG 22/23/42, PGRST) geçici ağ hatalarından ayırır.
+ */
+export const isPermanentDbError = (err: unknown): boolean => {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; status?: unknown; statusCode?: unknown };
+  const code = typeof e.code === 'string' ? e.code : '';
+  const status = typeof e.status === 'number' ? e.status : typeof e.statusCode === 'number' ? e.statusCode : 0;
+
+  if (code.startsWith('22') || code.startsWith('23') || code.startsWith('42') || code.startsWith('PGRST')) {
+    return true;
+  }
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    return true;
+  }
+  return false;
+};
+
+const getErrorMessage = (err: unknown): string => {
+  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return 'Veritabanı işlemi başarısız oldu.';
+};
+
 // --- USER SETTINGS ---
 export const updateUserSettings = async (userId: string, payload: any): Promise<DbResult<UserSettings>> => {
+  const { role: _ignoredRole, premium_until: _ignoredPremium, ...safePayload } = payload || {};
+
   if (isNetworkOffline()) {
     const current = getCachedSettings(userId) || ({} as UserSettings);
-    const updated = { ...current, ...payload, user_id: userId, updated_at: new Date().toISOString() };
+    const updated = { ...current, ...safePayload, user_id: userId, updated_at: new Date().toISOString() };
     setCachedSettings(userId, updated);
-    addToSyncQueue(userId, 'UPDATE_SETTINGS', payload);
+    addToSyncQueue(userId, 'UPDATE_SETTINGS', safePayload);
     return { data: updated, error: null };
   }
 
@@ -39,7 +69,7 @@ export const updateUserSettings = async (userId: string, payload: any): Promise<
     const { data, error } = await supabase
       .from('user_settings')
       .upsert(
-        { user_id: userId, ...payload, updated_at: new Date().toISOString() }, 
+        { user_id: userId, ...safePayload, updated_at: new Date().toISOString() }, 
         { onConflict: 'user_id' }
       )
       .select()
@@ -48,12 +78,15 @@ export const updateUserSettings = async (userId: string, payload: any): Promise<
     if (error) throw error;
     if (data) setCachedSettings(userId, data);
     return { data, error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      return { data: null, error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in updateUserSettings, fallback to offline:', err);
     const current = getCachedSettings(userId) || ({} as UserSettings);
-    const updated = { ...current, ...payload, user_id: userId, updated_at: new Date().toISOString() };
+    const updated = { ...current, ...safePayload, user_id: userId, updated_at: new Date().toISOString() };
     setCachedSettings(userId, updated);
-    addToSyncQueue(userId, 'UPDATE_SETTINGS', payload);
+    addToSyncQueue(userId, 'UPDATE_SETTINGS', safePayload);
     return { data: updated, error: null };
   }
 };
@@ -128,7 +161,7 @@ export const fetchMonthWorkLogs = async (userId: string, firstDay: string, lastD
       data.forEach(log => {
         logsMap[log.log_date] = log;
       });
-      mergeCachedWorkLogs(userId, logsMap);
+      reconcileMonthCachedWorkLogs(userId, firstDay, lastDay, logsMap, getPendingWorkLogDates(userId));
     }
     return getOfflineLogs();
   } catch (err) {
@@ -183,7 +216,10 @@ export const saveUserWorkLog = async (payload: any): Promise<DbResult<any>> => {
     if (error) throw error;
     if (data) updateSingleCachedWorkLog(userId, data);
     return { data, error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      return { data: null, error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in saveUserWorkLog, fallback to offline:', err);
     updateSingleCachedWorkLog(userId, payload);
     addToSyncQueue(userId, 'SAVE_WORK_LOG', payload);
@@ -208,7 +244,10 @@ export const deleteUserWorkLog = async (userId: string, dateKey: string): Promis
     if (error) throw error;
     deleteSingleCachedWorkLog(userId, dateKey);
     return { error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      return { error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in deleteUserWorkLog, fallback to offline:', err);
     deleteSingleCachedWorkLog(userId, dateKey);
     addToSyncQueue(userId, 'DELETE_WORK_LOG', { dateKey });
@@ -234,8 +273,12 @@ export const saveWorkLogBatch = async (userId: string, dates: any[]): Promise<Db
     if (error) throw error;
     mergeCachedWorkLogs(userId, cacheMap);
     return { error: null };
-  } catch (err: any) {
-    useToastStore.getState().addToast(`[Sistem Notu] Veritabanı Hatası: ${err.message || JSON.stringify(err)}`, 'error');
+  } catch (err: unknown) {
+    const msg = getErrorMessage(err);
+    if (isPermanentDbError(err)) {
+      useToastStore.getState().addToast(`Veritabanı Hatası: ${msg}`, 'error');
+      return { error: { message: msg } };
+    }
     console.warn('[dbService] Network failure in saveWorkLogBatch, fallback to offline:', err);
     mergeCachedWorkLogs(userId, cacheMap);
     addToSyncQueue(userId, 'SAVE_WORK_LOG_BATCH', { dates });
@@ -261,7 +304,10 @@ export const clearMonthWorkLogs = async (userId: string, firstDay: string, lastD
     if (error) throw error;
     deleteCachedMonthWorkLogs(userId, firstDay, lastDay);
     return { error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      return { error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in clearMonthWorkLogs, fallback to offline:', err);
     deleteCachedMonthWorkLogs(userId, firstDay, lastDay);
     addToSyncQueue(userId, 'CLEAR_MONTH_LOGS', { firstDay, lastDay });
@@ -305,7 +351,7 @@ export const saveUserReminder = async (userId: string, payload: any): Promise<Db
 
   if (isNetworkOffline()) {
     setCachedReminders(userId, [tempReminder, ...current]);
-    addToSyncQueue(userId, 'ADD_REMINDER', payload);
+    addToSyncQueue(userId, 'ADD_REMINDER', { ...payload, _tempId: tempReminder.id });
     return { data: tempReminder, error: null };
   }
 
@@ -319,10 +365,13 @@ export const saveUserReminder = async (userId: string, payload: any): Promise<Db
     if (error) throw error;
     setCachedReminders(userId, [data, ...current]);
     return { data, error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      return { data: null, error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in saveUserReminder, fallback to offline:', err);
     setCachedReminders(userId, [tempReminder, ...current]);
-    addToSyncQueue(userId, 'ADD_REMINDER', payload);
+    addToSyncQueue(userId, 'ADD_REMINDER', { ...payload, _tempId: tempReminder.id });
     return { data: tempReminder, error: null };
   }
 };
@@ -341,11 +390,16 @@ export const toggleUserReminder = async (userId: string, id: number, currentStat
     const { error } = await supabase
       .from('reminders')
       .update({ is_completed: !currentStatus })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('user_id', userId);
 
     if (error) throw error;
     return { error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      setCachedReminders(userId, current);
+      return { error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in toggleUserReminder, fallback to offline:', err);
     addToSyncQueue(userId, 'TOGGLE_REMINDER', { id, is_completed: !currentStatus });
     return { error: null };
@@ -357,6 +411,10 @@ export const deleteUserReminder = async (userId: string, id: number): Promise<Db
   const updated = current.filter(r => r.id !== id);
   setCachedReminders(userId, updated);
 
+  if (removePendingTempReminder(userId, id)) {
+    return { error: null };
+  }
+
   if (isNetworkOffline()) {
     addToSyncQueue(userId, 'DELETE_REMINDER', { id });
     return { error: null };
@@ -366,13 +424,45 @@ export const deleteUserReminder = async (userId: string, id: number): Promise<Db
     const { error } = await supabase
       .from('reminders')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .eq('user_id', userId);
 
     if (error) throw error;
     return { error: null };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    if (isPermanentDbError(err)) {
+      setCachedReminders(userId, current);
+      return { error: { message: getErrorMessage(err) } };
+    }
     console.warn('[dbService] Network failure in deleteUserReminder, fallback to offline:', err);
     addToSyncQueue(userId, 'DELETE_REMINDER', { id });
     return { error: null };
+  }
+};
+
+export const countUsedAnnualLeaveDays = async (userId: string, upToDate: string): Promise<number> => {
+  const countFromCache = () => {
+    const logs = getCachedWorkLogs(userId);
+    return Object.values(logs).filter((l) => l?.status === 'annual_leave' && Boolean(l.log_date) && l.log_date! <= upToDate).length;
+  };
+
+  if (isNetworkOffline()) {
+    return countFromCache();
+  }
+
+  try {
+    const { count, error } = await supabase
+      .from('work_logs')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('status', 'annual_leave')
+      .lte('log_date', upToDate);
+
+    if (!error && count !== null) {
+      return count;
+    }
+    return countFromCache();
+  } catch {
+    return countFromCache();
   }
 };

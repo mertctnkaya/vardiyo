@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isPremiumUser } from '../../store/useAppStore';
 import { fetchWorkLogsRange } from '../../services/dbService';
 import { generatePayrollData } from '../../core/payrollEngine';
 import { estimatePriorMonthsTaxBase } from '../../core/taxEngine';
@@ -13,12 +13,26 @@ import {
 } from 'recharts';
 
 export default function DataVisualizerTab() {
-  const { settings, user } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const user = useAppStore((s) => s.user);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
   const [chartData, setChartData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const isPremiumOrAdmin = settings?.role === 'admin' || (settings?.premium_until && new Date(settings.premium_until) > new Date());
+  const isPremiumOrAdmin = isPremiumUser(settings, isRevenueCatPro);
   const hasAccess = !IS_PAYWALL_ACTIVE || isPremiumOrAdmin;
+
+  const [summaryStats, setSummaryStats] = useState({
+    avgNet: 0,
+    totalOvertime: 0,
+    totalNight: 0,
+    totalAbsent: 0,
+    maxMonth: '',
+    maxAmount: 0
+  });
+
+  const [careerStats, setCareerStats] = useState<any>(null);
+  const [currentStats, setCurrentStats] = useState({ monthWorked: 0, weekWorked: 0 });
 
   useEffect(() => {
     if (!user || !settings || !hasAccess) return;
@@ -58,8 +72,8 @@ export default function DataVisualizerTab() {
         // Bu aya ait logları filtrele
         const monthLogs = logs.filter((l: any) => l.log_date.startsWith(monthPrefix));
 
-        let net = 0;
-        let overtime = 0;
+        let net: number;
+        let overtime: number;
         let absent = 0;
 
         if (isYevmiye) {
@@ -202,18 +216,6 @@ export default function DataVisualizerTab() {
     loadData();
   }, [user, settings, hasAccess]);
 
-  const [summaryStats, setSummaryStats] = useState({
-    avgNet: 0,
-    totalOvertime: 0,
-    totalNight: 0,
-    totalAbsent: 0,
-    maxMonth: '',
-    maxAmount: 0
-  });
-
-  const [careerStats, setCareerStats] = useState<any>(null);
-  const [currentStats, setCurrentStats] = useState({ monthWorked: 0, weekWorked: 0 });
-
   return (
     <div className="space-y-6 animate-fade-in px-2 sm:px-0">
       {IS_PAYWALL_ACTIVE && !isPremiumOrAdmin && (
@@ -234,7 +236,7 @@ export default function DataVisualizerTab() {
             <p className="text-base-content/70 text-center max-w-sm mb-4">
               Geçmiş aylara dönük kazanç trendleri, mesai yoğunluk haritası ve detaylı analitikleri görmek için Premium'a yükseltin.
             </p>
-            <button className="btn bg-amber-500 hover:bg-amber-600 p-3 text-black border-none shadow-lg shadow-amber-500/20 font-bold">
+            <button className="btn px-5 bg-amber-500 hover:bg-amber-600 text-black border-none shadow-lg shadow-amber-500/20 font-bold">
               Premium Al (Yakında)
             </button>
           </div>

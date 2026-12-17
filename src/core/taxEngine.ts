@@ -1,4 +1,5 @@
 import { TAX_BRACKETS, MONTHLY_MIN_WAGE_GV_EXEMPTIONS, TAX_CONSTANTS, type TaxBracket } from '../constants/taxRates';
+import type { UserSettings, WorkLog } from '../types';
 
 export interface TaxCalculationParams {
   previousCumulativeBase: number;
@@ -145,31 +146,62 @@ export const calculateProgressiveIncomeTax = ({
   };
 };
 
+export interface SgkDeductionResult {
+  sgkBase: number;
+  sgk: number;
+  unemployment: number;
+  isCapped: boolean;
+}
+
+/**
+ * 5510 sayılı Kanun m.82 (2026: 9 kat tavan) uyarınca SGK ve İşsizlik primlerini hesaplar.
+ */
+export const calculateSgkDeductions = (grossAmount: number): SgkDeductionResult => {
+  const safeGross = Math.max(0, Number(grossAmount) || 0);
+  const sgkBase = Math.min(safeGross, TAX_CONSTANTS.SGK_MONTHLY_CEILING);
+  const isCapped = safeGross > TAX_CONSTANTS.SGK_MONTHLY_CEILING;
+
+  return {
+    sgkBase,
+    sgk: sgkBase * TAX_CONSTANTS.SGK_RATE,
+    unemployment: sgkBase * TAX_CONSTANTS.UNEMPLOYMENT_RATE,
+    isCapped,
+  };
+};
+
 /**
  * Kullanıcının seçili aydan önceki aylardaki kümülatif vergi matrahını hesaplar.
- * settings.starting_tax_base varsa üzerine ekler.
+ * settings.starting_tax_base varsa üzerine ekler ve starting_tax_base_month'tan itibaren biriktirir.
  * Geçmiş ayların takvim puantajından veya aylık standart brütünden (30 gün) matrah türetir.
  */
 export const estimatePriorMonthsTaxBase = (
-  settings: any,
+  settings: Partial<UserSettings> | null | undefined,
   year: number,
   currentMonthIndex: number, // 0: Ocak, 1: Şubat...
-  priorLogs: any[] = []
+  priorLogs: Array<Partial<WorkLog>> = []
 ): number => {
-  const startingOverride = Number(settings?.starting_tax_base) || 0;
-  if (currentMonthIndex === 0) {
+  const startingOverride = Math.max(0, Number(settings?.starting_tax_base) || 0);
+  if (currentMonthIndex <= 0) {
     return startingOverride;
   }
 
-  const dailyGross = Number(settings?.daily_wage) || 0;
-  const standardMonthlyGross = dailyGross * 30;
-  const sgkAndUnempRate = TAX_CONSTANTS.SGK_RATE + TAX_CONSTANTS.UNEMPLOYMENT_RATE; // %15
-  const standardMonthlyTaxBase = Math.max(0, standardMonthlyGross * (1 - sgkAndUnempRate));
+  const dailyGross = Math.max(0, Number(settings?.daily_wage) || 0);
+  const rawBaseHours = Number(settings?.base_work_hours);
+  const baseWorkHours = Number.isFinite(rawBaseHours) && rawBaseHours > 0 ? rawBaseHours : 7.5;
+  const hourlyGross = dailyGross / baseWorkHours;
+  const holidayMultiplier = Number(settings?.holiday_multiplier) || 2;
+  const satMult = Number(settings?.saturday_multiplier) || 1.5;
+  const sunMult = Number(settings?.weekend_multiplier) || 2.0;
 
-  // Eğer geçmiş loglar verilmişse log_date gruplayarak daha hassas hesapla
+  const restDays = Array.isArray(settings?.rest_days) && settings.rest_days.length > 0
+    ? settings.rest_days.map(Number)
+    : [0];
+  const sortedRestDays = [...restDays].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
+  const lastRestIdx = sortedRestDays.length - 1;
+
   let accumulatedBase = startingOverride;
 
-  const logsByMonth: Record<number, any[]> = {};
+  const logsByMonth: Record<number, Array<Partial<WorkLog>>> = {};
   priorLogs.forEach(log => {
     if (!log.log_date) return;
     const [lY, lM] = log.log_date.split('-').map(Number);
@@ -182,35 +214,70 @@ export const estimatePriorMonthsTaxBase = (
 
   const empDateStr = settings?.employment_start_date;
   let empMonthIndex = 0;
+  let empStartDay = 1;
   if (empDateStr) {
-    const [eY, eM] = empDateStr.split('-').map(Number);
+    const [eY, eM, eD] = empDateStr.split('-').map(Number);
     if (eY === year) {
       empMonthIndex = Math.max(0, eM - 1);
+      empStartDay = Math.max(1, Math.min(30, eD || 1));
     } else if (eY > year) {
       return startingOverride;
     }
   }
 
-  for (let m = empMonthIndex; m < currentMonthIndex; m++) {
+  const startingMonthIndex =
+    startingOverride > 0 && settings?.starting_tax_base_month
+      ? Math.min(currentMonthIndex, Math.max(0, Number(settings.starting_tax_base_month) - 1))
+      : 0;
+
+  const loopStartMonth = Math.max(empMonthIndex, startingMonthIndex);
+
+  for (let m = loopStartMonth; m < currentMonthIndex; m++) {
+    const isStartMonth = empDateStr && m === empMonthIndex && empStartDay > 1;
+    const activeDays = isStartMonth ? Math.max(1, 30 - empStartDay + 1) : 30;
+    const monthBaseGross = dailyGross * activeDays;
     const monthLogs = logsByMonth[m];
+
+    let monthGross = monthBaseGross;
+
     if (monthLogs && monthLogs.length > 0) {
-      // O ayda girilmiş devamsızlık ve mesaileri hesaba kat
       let absentDays = 0;
       let lateHours = 0;
-      let otHours = 0;
+      let overtimePay = 0;
+      let holidayWorkDays = 0;
+
       monthLogs.forEach(l => {
-        if (l.status === 'absent') absentDays++;
-        else if (l.status === 'late') lateHours += Number(l.hours) || 0;
-        else if (l.status === 'overtime') otHours += Number(l.hours) || 0;
+        if (l.status === 'absent') {
+          absentDays++;
+        } else if (l.status === 'late' || l.status === 'partial_leave') {
+          lateHours += Number(l.hours) || 0;
+        } else if (l.status === 'holiday_work') {
+          holidayWorkDays++;
+        } else if (l.status === 'overtime') {
+          const h = Number(l.hours) || 0;
+          let mult = 1.5;
+          if (l.log_date) {
+            const [ly, lm, ld] = l.log_date.split('-').map(Number);
+            const dayOfWeek = new Date(ly, lm - 1, ld).getDay();
+            if (sortedRestDays.length >= 2 && dayOfWeek === sortedRestDays[lastRestIdx]) {
+              mult = sunMult;
+            } else if (sortedRestDays.length >= 2 && sortedRestDays.includes(dayOfWeek)) {
+              mult = satMult;
+            } else if (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0]) {
+              mult = sunMult;
+            }
+          }
+          overtimePay += h * hourlyGross * mult;
+        }
       });
-      const hourlyGross = dailyGross / (Number(settings?.base_work_hours) || 7.5);
+
       const deductions = (absentDays * dailyGross) + (lateHours * hourlyGross);
-      const grossWithOt = Math.max(0, standardMonthlyGross - deductions + (otHours * hourlyGross * 1.5));
-      accumulatedBase += grossWithOt * (1 - sgkAndUnempRate);
-    } else {
-      // Log girilmemiş geçmiş aylar tam standart matrah sayılır
-      accumulatedBase += standardMonthlyTaxBase;
+      const holidayPay = holidayWorkDays * dailyGross * holidayMultiplier;
+      monthGross = Math.max(0, monthBaseGross - deductions + overtimePay + holidayPay);
     }
+
+    const sgkRes = calculateSgkDeductions(monthGross);
+    accumulatedBase += Math.max(0, monthGross - sgkRes.sgk - sgkRes.unemployment);
   }
 
   return Math.round(accumulatedBase * 100) / 100;

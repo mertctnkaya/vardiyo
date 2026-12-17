@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ExportPanelProps } from "../../types/index";
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isPremiumUser } from '../../store/useAppStore';
 import PremiumPaywallModal from './PremiumPaywallModal';
 import { IS_PAYWALL_ACTIVE } from '../../config/premiumFeatures';
 
@@ -11,13 +11,12 @@ export default function ExportPanel({
   onPrintPDF, 
   onExportJSON 
 }: ExportPanelProps) {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
   const [showPaywall, setShowPaywall] = useState(false);
   const [attemptedFeature, setAttemptedFeature] = useState('');
 
-  const isPremiumOrAdmin = 
-    settings?.role === 'admin' || 
-    (settings?.premium_until && new Date(settings.premium_until) > new Date());
+  const isPremiumOrAdmin = isPremiumUser(settings, isRevenueCatPro);
 
   const hasAccess = !IS_PAYWALL_ACTIVE || isPremiumOrAdmin;
 

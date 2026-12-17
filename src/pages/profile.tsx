@@ -8,14 +8,12 @@ import AccountSection from '../components/settings/AccountSection';
 import SubscriptionSection from '../components/settings/SubscriptionSection';
 import NotificationSection from '../components/settings/NotificationSection';
 import { registerAndSubscribeToPush } from '../lib/pushNotifications';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import { initNativePushNotifications, requestNativePushPermission } from '../lib/fcmPush';
 import { isNative } from "../utils/isNative";
 import { useToastStore } from '../store/useToastStore';
 import { usePageTitle } from '../hooks/usePageTitle';
 import type { CVFormData } from '../types/cv';
-import { pdf } from '@react-pdf/renderer';
-import CVPdfDocument from '../components/cv-builder/CVPdfDocument';
-import CVPdfWorkshop from '../components/cv-builder/CVPdfWorkshop';
+import { exportFile } from '../utils/exportUtils';
 import { fetchUserSettings, updateUserSettings } from '../services/dbService';
 import { IS_PAYWALL_ACTIVE, isFeaturePremium } from '../config/premiumFeatures';
 import PremiumPaywallModal from '../components/shared/PremiumPaywallModal';
@@ -30,9 +28,11 @@ type SavedCV = {
 export default function Profile() {
   usePageTitle('Hesabım');
   const navigate = useNavigate();
-  const { user, settings, isRevenueCatPro } = useAppStore();
-  const { loadCVForEdit } = useCVStore();
-  const { addToast } = useToastStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
+  const loadCVForEdit = useCVStore((s) => s.loadCVForEdit);
+  const addToast = useToastStore((s) => s.addToast);
   const [savedCVs, setSavedCVs] = useState<SavedCV[]>([]);
   const [isLoadingCVs, setIsLoadingCVs] = useState(true);
 
@@ -75,8 +75,8 @@ export default function Profile() {
     // Check notification permissions
     const checkNotificationStatus = async () => {
       if (isNative()) {
-        const permStatus = await LocalNotifications.checkPermissions();
-        setNotificationStatus(permStatus.display === 'prompt' ? 'default' : permStatus.display);
+        const status = await initNativePushNotifications(user.id);
+        setNotificationStatus(status);
       } else {
         if ('Notification' in window) {
           setNotificationStatus(Notification.permission);
@@ -92,8 +92,7 @@ export default function Profile() {
     if (!user) return;
     try {
       if (isNative()) {
-        const permStatus = await LocalNotifications.requestPermissions();
-        const finalStatus = permStatus.display === 'prompt' ? 'default' : permStatus.display;
+        const finalStatus = await requestNativePushPermission(user.id);
         setNotificationStatus(finalStatus);
         if (finalStatus === 'granted') {
           addToast('Mobil bildirim izni başarıyla alındı!', 'success');
@@ -102,7 +101,7 @@ export default function Profile() {
         const newStatus = await registerAndSubscribeToPush(user.id);
         if (newStatus) setNotificationStatus(newStatus);
       }
-    } catch (error) {
+    } catch {
       addToast("İzin istenirken hata oluştu.", 'error');
     }
   };
@@ -116,29 +115,26 @@ export default function Profile() {
 
   const handleDownloadCV = async (cv: SavedCV, type: 'corporate' | 'workshop') => {
     try {
-      const doc = type === 'corporate'
-        ? <CVPdfDocument data={cv.form_data} />
-        : <CVPdfWorkshop data={cv.form_data} />;
-
-      const blob = await pdf(doc).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Vardiyo_CV_${cv.form_data.firstName}_${cv.form_data.lastName}_${type}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const [{ pdf }, TemplateModule] = await Promise.all([
+        import('@react-pdf/renderer'),
+        type === 'corporate'
+          ? import('../components/cv-builder/CVPdfDocument')
+          : import('../components/cv-builder/CVPdfWorkshop'),
+      ]);
+      const Template = TemplateModule.default;
+      const blob = await pdf(<Template data={cv.form_data} />).toBlob();
+      const fileName = `Vardiyo_CV_${cv.form_data.firstName}_${cv.form_data.lastName}_${type}.pdf`;
+      await exportFile(fileName, blob, 'application/pdf');
     } catch (err: any) {
       addToast(`Hata: ${err.message || 'PDF oluşturulurken bir hata oluştu.'}`, 'error');
     }
   };
 
   const handleDeleteCV = async (id: string) => {
-    if (!window.confirm('Bu CV\'yi kalıcı olarak silmek istediğinize emin misiniz ? ')) return;
+    if (!user || !window.confirm('Bu CV\'yi kalıcı olarak silmek istediğinize emin misiniz ? ')) return;
 
     try {
-      const { error } = await supabase.from('user_cvs').delete().eq('id', id);
+      const { error } = await supabase.from('user_cvs').delete().eq('id', id).eq('user_id', user.id);
       if (error) throw error;
       setSavedCVs(prev => prev.filter(cv => cv.id !== id));
       addToast('CV başarıyla silindi.', 'success');

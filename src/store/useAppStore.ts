@@ -44,3 +44,10 @@ export function isPremiumUser(settings: UserSettings | null, isRevenueCatPro: bo
   if (settings.premium_until && new Date(settings.premium_until) > new Date()) return true;
   return false;
 }
+
+export function isAdminUser(user: User | null, settings: UserSettings | null): boolean {
+  if (!user) return false;
+  if (settings?.role === 'admin') return true;
+  if (user.app_metadata?.role === 'admin') return true;
+  return false;
+}

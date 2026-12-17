@@ -1,82 +1,111 @@
 // @ts-nocheck
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  getCorsHeaders,
+  jsonResponse,
+  errorResponse,
+  timingSafeEqual,
+} from '../_shared/security.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GRANT_EVENTS = new Set([
+  'INITIAL_PURCHASE',
+  'RENEWAL',
+  'UNCANCELLATION',
+  'PRODUCT_CHANGE',
+  'NON_RENEWING_PURCHASE',
+]);
+const REVOKE_EVENTS = new Set(['EXPIRATION', 'REFUND']);
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return errorResponse(405, 'Method not allowed', corsHeaders);
+  }
+
+  const webhookSecret = Deno.env.get('REVENUECAT_WEBHOOK_SECRET');
+  if (!webhookSecret) {
+    console.error('[RevenueCat Webhook] REVENUECAT_WEBHOOK_SECRET is not configured');
+    return errorResponse(500, 'Webhook configuration error', corsHeaders);
+  }
+
+  const rawAuth = req.headers.get('authorization') || '';
+  const providedSecret = rawAuth.replace(/^Bearer\s+/i, '').trim();
+  if (!providedSecret || !timingSafeEqual(providedSecret, webhookSecret)) {
+    return errorResponse(401, 'Unauthorized', corsHeaders);
   }
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    
-    // Admin yetkisiyle (Service Role) Supabase'e bağlanıyoruz
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json();
-    const { event } = body;
-
-    // RevenueCat event yapısı
-    // app_user_id: Bizim sistemdeki auth.uid() değeridir (Purchases.logIn ile gönderdiğimiz)
+    const event = body?.event;
     const userId = event?.app_user_id;
-    const eventType = event?.type; // INITIAL_PURCHASE, RENEWAL, CANCELLATION, EXPIRATION vb.
+    const eventType = event?.type;
     const expirationAtMs = event?.expiration_at_ms;
 
-    if (!userId) {
-      return new Response(JSON.stringify({ error: 'No user ID provided' }), { 
-        status: 400, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-      });
+    if (typeof userId !== 'string' || !UUID_REGEX.test(userId)) {
+      return errorResponse(400, 'Invalid user ID', corsHeaders);
     }
 
-    // Kullanıcının aboneliği iptal mi oldu / bitti mi?
-    // EXPIRATION veya CANCELLATION durumlarında premium_until tarihini geçmişe çekeriz veya null yaparız.
-    // INITIAL_PURCHASE veya RENEWAL durumlarında yeni tarihi yazarız.
-    
-    let premiumUntil = null;
-    let role = 'free';
+    if (!GRANT_EVENTS.has(eventType) && !REVOKE_EVENTS.has(eventType)) {
+      return jsonResponse({ message: 'Ignored' }, 200, corsHeaders);
+    }
 
-    if (eventType === 'INITIAL_PURCHASE' || eventType === 'RENEWAL') {
-      if (expirationAtMs) {
-        premiumUntil = new Date(Number(expirationAtMs)).toISOString();
-        role = 'premium';
+    const { data: existing, error: fetchError } = await supabase
+      .from('user_settings')
+      .select('role')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (fetchError) {
+      console.error('[RevenueCat Webhook] Failed to fetch user_settings:', fetchError);
+      return errorResponse(500, 'Webhook processing failed', corsHeaders);
+    }
+
+    let premiumUntil: string | null = null;
+    let nextRole = existing?.role === 'admin' ? 'admin' : 'free';
+
+    if (GRANT_EVENTS.has(eventType)) {
+      if (eventType === 'NON_RENEWING_PURCHASE' || !expirationAtMs) {
+        premiumUntil = '2099-12-31T23:59:59.000Z';
+      } else {
+        const parsedMs = Number(expirationAtMs);
+        const dateObj = new Date(parsedMs);
+        if (!Number.isFinite(parsedMs) || isNaN(dateObj.getTime())) {
+          return errorResponse(400, 'Invalid expiration timestamp', corsHeaders);
+        }
+        premiumUntil = dateObj.toISOString();
       }
-    } else if (eventType === 'CANCELLATION' || eventType === 'EXPIRATION') {
-      // Abonelik iptal edildiyse veya bittiyse "free"ye düşür.
-      premiumUntil = null;
-      role = 'free';
+      nextRole = existing?.role === 'admin' ? 'admin' : 'premium';
     }
 
-    if (role === 'premium' || eventType === 'CANCELLATION' || eventType === 'EXPIRATION') {
-      // Veritabanını admin yetkisiyle güncelle
-      const { error } = await supabase
-        .from('user_settings')
-        .update({ 
-          premium_until: premiumUntil, 
-          role: role 
-        })
-        .eq('user_id', userId);
+    const { error: updateError } = await supabase
+      .from('user_settings')
+      .update({
+        premium_until: premiumUntil,
+        role: nextRole,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId);
 
-      if (error) throw error;
-      console.log(`[RevenueCat Webhook] User ${userId} updated to ${role} (Until: ${premiumUntil})`);
+    if (updateError) {
+      console.error('[RevenueCat Webhook] Update failed:', updateError);
+      return errorResponse(500, 'Webhook processing failed', corsHeaders);
     }
 
-    return new Response(JSON.stringify({ message: 'Success' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 200,
-    });
-
-  } catch (error: any) {
+    console.log(`[RevenueCat Webhook] User ${userId} updated to ${nextRole} via ${eventType}`);
+    return jsonResponse({ message: 'Success' }, 200, corsHeaders);
+  } catch (error) {
     console.error('[RevenueCat Webhook Error]', error);
-    return new Response(JSON.stringify({ error: error.message }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 400,
-    });
+    return errorResponse(500, 'Webhook processing failed', corsHeaders);
   }
 });

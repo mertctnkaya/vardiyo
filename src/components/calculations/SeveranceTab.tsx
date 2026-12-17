@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isPremiumUser } from '../../store/useAppStore';
 import { calculateSeverance } from '../../core/severanceEngine';
 import type { SeveranceResult } from '../../types';
 import ExportPanel from '../shared/ExportPanel';
@@ -10,7 +10,9 @@ import { downloadDataAsJSON, generateFileName, exportFile } from '../../utils/ex
 import { IS_PAYWALL_ACTIVE } from '../../config/premiumFeatures';
 
 export default function SeveranceTab() {
-  const { settings, user } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const user = useAppStore((s) => s.user);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
 
   const [terminationDate, setTerminationDate] = useState<string>(
     new Date().toISOString().split('T')[0]
@@ -19,7 +21,7 @@ export default function SeveranceTab() {
   const [severanceResult, setSeveranceResult] = useState<SeveranceResult | null>(null);
 
   const [showPaywall, setShowPaywall] = useState(false);
-  const isPremiumOrAdmin = settings?.role === 'admin' || (settings?.premium_until && new Date(settings.premium_until) > new Date());
+  const isPremiumOrAdmin = isPremiumUser(settings, isRevenueCatPro);
   const hasAccess = !IS_PAYWALL_ACTIVE || isPremiumOrAdmin;
 
   const handleCalculate = () => {
@@ -184,6 +186,11 @@ export default function SeveranceTab() {
               <div className="flex justify-between text-sm mb-2"><span className="text-base-content/60">Damga Vergisi Kesintisi:</span> <span className="text-red-400">-{severanceResult.severanceStampTax.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺</span></div>
               <div className="flex justify-between text-lg mt-4 pt-2 border-t border-base-300"><span className="font-bold text-amber-500">Net Kıdem:</span> <span className="font-black text-amber-400">{severanceResult.severanceNet.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺</span></div>
               {severanceResult.yearsWorked < 1 && <p className="text-xs text-red-400 mt-2">1 tam yılı doldurmadığınız için kıdem tazminatına hak kazanamazsınız.</p>}
+              {severanceResult.isCapped && severanceResult.appliedCeiling && (
+                <p className="text-xs text-amber-400 mt-2">
+                  * Brüt maaşınız {severanceResult.appliedCeiling.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺ yasal kıdem tazminatı tavanını aştığı için tavan tutardan hesaplanmıştır.
+                </p>
+              )}
             </div>
 
             <div className={`bg-[#16191d] p-5 rounded-xl border border-base-300 shadow-lg transition-all ${!payNotice ? 'opacity-40 grayscale' : ''}`}>
@@ -198,7 +205,9 @@ export default function SeveranceTab() {
           <div className="bg-amber-900/10 border border-amber-500/30 rounded-xl p-6 text-center shadow-inner">
             <p className="text-sm font-bold text-amber-500/70 uppercase tracking-widest mb-1">Hesaba Yatacak Toplam Net Tazminat</p>
             <p className="text-5xl sm:text-6xl font-black text-amber-400">{severanceResult.totalNet.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺</p>
-            <p className="text-xs text-base-content/40 mt-3">* Tavan uygulaması hesaplamaya dahil edilmemiş olup, gelir vergisi sabit %15 kabul edilmiştir.</p>
+            <p className="text-xs text-base-content/40 mt-3">
+              * 2026 yasal kıdem tavanı ({(severanceResult.appliedCeiling || 73729.87).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺) ve GVK 103 artan oranlı ihbar vergisi uygulanmıştır.
+            </p>
           </div>
 
           <ExportPanel

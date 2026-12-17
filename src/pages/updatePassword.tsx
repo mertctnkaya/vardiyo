@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppStore } from '../store/useAppStore';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -8,6 +9,7 @@ import Alert from '../components/shared/Alert';
 export default function UpdatePassword() {
   usePageTitle('Şifreyi Güncelle');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const navigate = useNavigate();
@@ -22,6 +24,7 @@ export default function UpdatePassword() {
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, _session) => {
       if (event === 'PASSWORD_RECOVERY') {
+        // Recovery session active; user can submit new password below
       }
     });
 
@@ -67,15 +70,25 @@ export default function UpdatePassword() {
         <form onSubmit={handleUpdate} className="space-y-4">
           <div className="form-control w-full">
             <label className="label"><span className="label-text font-bold text-base-content/80">Yeni Şifre</span></label>
-            <input
-              type="password"
-              placeholder="En az 6 karakter"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={6}
-              required
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="En az 6 karakter"
+                className="input input-bordered w-full h-12 pl-4 pr-12 bg-base-200 focus:ring-2 focus:ring-indigo-500"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={6}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-base-content/60 hover:text-base-content p-1"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           </div>
 
           <button

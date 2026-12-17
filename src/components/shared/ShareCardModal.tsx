@@ -4,6 +4,7 @@ import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { useShiftCalculator } from '../../hooks/useShiftCalculator';
 import { isNative } from '../../utils/isNative';
+import { exportFile } from '../../utils/exportUtils';
 import { useAppStore } from '../../store/useAppStore';
 
 interface ShareCardModalProps {
@@ -27,7 +28,7 @@ const WORK_TYPES: Record<string, string> = {
 
 export default function ShareCardModal({ isOpen, onClose, targetDate }: ShareCardModalProps) {
   const { getShiftForDate } = useShiftCalculator();
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const cardRef = useRef<HTMLDivElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [weekDays, setWeekDays] = useState<any[]>([]);
@@ -129,15 +130,11 @@ export default function ShareCardModal({ isOpen, onClose, targetDate }: ShareCar
 
   const handleGenerate = handleShare;
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!generatedImage) return;
-    const link = document.createElement('a');
-    link.download = `vardiya-cizelgem-${new Date().getTime()}.png`;
-    link.href = generatedImage;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const response = await fetch(generatedImage);
+    const blob = await response.blob();
+    await exportFile(`vardiya-cizelgem-${Date.now()}.png`, blob, 'image/png');
   };
 
   const isToday = (dayObj: Date) => new Date().toDateString() === dayObj.toDateString();

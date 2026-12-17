@@ -3,9 +3,10 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import PageLoader from '../shared/PageLoader';
 import { useShiftCalculator } from '../../hooks/useShiftCalculator';
 import { supabase } from '../../lib/supabaseClient';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isAdminUser } from '../../store/useAppStore';
 import { fetchUserSettings } from '../../services/dbService';
 import { processSyncQueue } from '../../services/syncService';
+import { clearUserOfflineData, getCachedAuthUser, setCachedAuthUser } from '../../services/offlineStorage';
 import { useCVStore } from '../../store/useCVStore';
 
 import Navbar from './Navbar';
@@ -16,10 +17,12 @@ import PWAInstallPrompt from '../shared/PWAInstallPrompt';
 import InAppReviewPrompt from '../shared/InAppReviewPrompt';
 import PwaUpdatePrompt from '../shared/PwaUpdatePrompt';
 import ToastContainer from '../shared/ToastContainer';
+import ErrorBoundary from '../shared/ErrorBoundary';
 import { useMobileBackHandler } from '../../hooks/useMobileBackHandler';
 import { useInAppUpdate } from '../../hooks/useInAppUpdate';
 import { useToastStore } from '../../store/useToastStore';
 import { isNative } from '../../utils/isNative';
+import { initNativePushNotifications } from '../../lib/fcmPush';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 export default function MainLayout() {
@@ -27,7 +30,11 @@ export default function MainLayout() {
   useInAppUpdate();
 
   const shiftContext = useShiftCalculator();
-  const { user, setUser, setSession, setSettings } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const setUser = useAppStore((s) => s.setUser);
+  const setSession = useAppStore((s) => s.setSession);
+  const setSettings = useAppStore((s) => s.setSettings);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -54,6 +61,9 @@ export default function MainLayout() {
         setSettings(settingsData);
       }
       processSyncQueue(userId);
+      if (isNative()) {
+        initNativePushNotifications(userId).catch(() => {});
+      }
 
       // Fetch initial unread count
       const fetchInitial = async () => {
@@ -131,22 +141,62 @@ export default function MainLayout() {
         .subscribe();
     };
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) loadSettings(session.user.id);
-    });
+    let lastLoadedUserId: string | null = null;
+    const ensureSettingsLoaded = (userId: string) => {
+      if (lastLoadedUserId === userId) return;
+      lastLoadedUserId = userId;
+      loadSettings(userId);
+    };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        if (session?.user) {
+          setCachedAuthUser(session.user);
+          setSession(session);
+          setUser(session.user);
+          ensureSettingsLoaded(session.user.id);
+        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const cachedUser = getCachedAuthUser();
+          if (cachedUser) {
+            setUser(cachedUser);
+            ensureSettingsLoaded(cachedUser.id);
+          }
+        } else {
+          setSession(null);
+          setUser(null);
+        }
+      })
+      .catch(() => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const cachedUser = getCachedAuthUser();
+          if (cachedUser) {
+            setUser(cachedUser);
+            ensureSettingsLoaded(cachedUser.id);
+          }
+        }
+      });
 
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
-        loadSettings(session.user.id);
+        setCachedAuthUser(session.user);
+        setSession(session);
+        setUser(session.user);
+        ensureSettingsLoaded(session.user.id);
+      } else if (event !== 'SIGNED_OUT' && typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cachedUser = getCachedAuthUser();
+        if (cachedUser) {
+          setUser(cachedUser);
+          ensureSettingsLoaded(cachedUser.id);
+        }
       } else {
+        lastLoadedUserId = null;
+        setSession(null);
+        setUser(null);
         setSettings(null);
-        // Güvenlik: Kullanıcı çıkış yaptığında CV state'ini (ve localStorage'ı) temizle
         useCVStore.getState().resetForm();
+        if (event === 'SIGNED_OUT') {
+          clearUserOfflineData();
+        }
 
         if (unreadSub) {
           supabase.removeChannel(unreadSub);
@@ -167,12 +217,14 @@ export default function MainLayout() {
   };
 
   const handleLogout = async () => {
+    clearUserOfflineData(user?.id);
+    useCVStore.getState().resetForm();
     await supabase.auth.signOut();
     closeDrawer();
     navigate('/login');
   };
 
-  const isFounder = user?.email === 'm3rt7132@gmail.com';
+  const isFounder = isAdminUser(user, settings);
 
   return (
     <div className="drawer">
@@ -181,10 +233,12 @@ export default function MainLayout() {
       <div className="drawer-content relative flex flex-col min-h-screen bg-base-300 items-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <Navbar user={user} isFounder={isFounder} onLogout={handleLogout} />
 
-        <div className={`w-full pb-12 flex flex-col items-center flex-grow ${location.pathname === '/' ? '' : 'max-w-5xl px-4'}`}>
-          <Suspense fallback={<PageLoader />}>
-            <Outlet context={shiftContext} />
-          </Suspense>
+        <div className={`w-full pb-12 flex flex-col items-center flex-grow ${location.pathname === '/' ? '' : 'max-w-5xl px-4 sm:px-6'}`}>
+          <ErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet context={shiftContext} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
         <Footer />

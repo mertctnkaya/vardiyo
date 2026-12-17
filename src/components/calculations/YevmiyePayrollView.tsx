@@ -3,7 +3,7 @@ import StatCard from '../shared/StatCard';
 import Alert from '../shared/Alert';
 import Icon from '../shared/Icon';
 import { calculateMonthlyYevmiyeStats, getNextPaymentDate } from '../../core/yevmiyeEngine';
-import type { YevmiyePayrollViewProps, WorkLog } from '../../types';
+import type { YevmiyePayrollViewProps, WorkLog, YevmiyePaymentFrequency } from '../../types';
 
 export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate }: YevmiyePayrollViewProps) {
   const [stats, setStats] = useState(() => calculateMonthlyYevmiyeStats({}, settings, payrollDate.getFullYear(), payrollDate.getMonth()));
@@ -25,15 +25,20 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
     }
   }, [settings, fetchedLogs, payrollDate]);
 
-  const frequency = settings.payment_frequency as 'weekly' | 'biweekly' | 'daily' || 'weekly';
-  const dayOfWeek = settings.payment_day_of_week || 3;
+  const frequency: YevmiyePaymentFrequency =
+    (settings.payment_frequency as YevmiyePaymentFrequency) || 'weekly';
+  const dayOfWeek = settings.payment_day_of_week != null && !Number.isNaN(Number(settings.payment_day_of_week))
+    ? Number(settings.payment_day_of_week)
+    : 3;
 
-  const nextPayment = getNextPaymentDate(frequency, dayOfWeek);
+  const nextPayment = getNextPaymentDate(frequency, dayOfWeek, new Date(), settings.yevmiye_payment_config);
   const nextPaymentStr = nextPayment.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   let frequencyLabel = 'Haftalık';
   if (frequency === 'biweekly') frequencyLabel = '15 Günlük';
   else if (frequency === 'daily') frequencyLabel = 'Günlük';
+  else if (frequency === 'monthly_cycle') frequencyLabel = 'Aylık Dönem';
+  else if (frequency === 'tri_monthly') frequencyLabel = 'Ayda 3 Ödeme';
 
   // Tatil günleri etiketini oluştur
   const restDays: number[] = Array.isArray(settings.rest_days) && settings.rest_days.length > 0
@@ -47,8 +52,7 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
   return (
     <div className="space-y-6 animate-fade-in">
       <Alert color="amber" icon="info" borderStyle="colored" bgStyle="colored">
-        Hesaplamalar yalnızca takvime girdiğiniz günleri baz alır. Giriş yapılmayan günler için kazanç hesaplanmaz.
-        Tatil günleriniz ({restDayNames}) otomatik olarak hesap dışı bırakılır.
+        Hesaplamalar yalnızca takvime girdiğiniz günleri baz alır. Giriş yapılmayan günler için kazanç hesaplanmaz; dönem kazancı seçili ödeme takviminize göre otomatik gruplanır.
       </Alert>
 
       {/* ÜST BÖLÜM: Ödeme dönemi kazancı ve tam ay projeksiyonu */}

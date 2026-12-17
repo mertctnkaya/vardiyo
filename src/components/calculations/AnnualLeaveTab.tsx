@@ -1,12 +1,13 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { updateUserSettings } from '../../services/dbService';
-import { supabase } from '../../lib/supabaseClient';
+import { updateUserSettings, countUsedAnnualLeaveDays } from '../../services/dbService';
+import { calculateAnnualLeaveRights } from '../../core/laborCalculators';
 import Alert from '../shared/Alert';
-import { getCachedWorkLogs } from '../../services/offlineStorage';
 
 export default function AnnualLeaveTab() {
-  const { settings, user, setSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const user = useAppStore((s) => s.user);
+  const setSettings = useAppStore((s) => s.setSettings);
 
   const [knownLeaveBalance, setKnownLeaveBalance] = useState('');
   const [isSavingLeave, setIsSavingLeave] = useState(false);
@@ -16,35 +17,9 @@ export default function AnnualLeaveTab() {
   useEffect(() => {
     const fetchCalendarLeaves = async () => {
       if (!user) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        const logs = getCachedWorkLogs(user.id);
-        const localCount = Object.values(logs).filter((l: any) => l?.status === 'annual_leave').length;
-        setCalendarUsedLeave(localCount);
-        return;
-      }
-
-      try {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const { count, error } = await supabase
-          .from('work_logs')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('status', 'annual_leave')
-          .lte('date', todayStr);
-
-        if (!error && count !== null) {
-          setCalendarUsedLeave(count);
-        } else {
-          const logs = getCachedWorkLogs(user.id);
-          const localCount = Object.values(logs).filter((l: any) => l?.status === 'annual_leave' && l.log_date <= todayStr).length;
-          setCalendarUsedLeave(localCount);
-        }
-      } catch {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const logs = getCachedWorkLogs(user.id);
-        const localCount = Object.values(logs).filter((l: any) => l?.status === 'annual_leave' && l.log_date <= todayStr).length;
-        setCalendarUsedLeave(localCount);
-      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      const count = await countUsedAnnualLeaveDays(user.id, todayStr);
+      setCalendarUsedLeave(count);
     };
     fetchCalendarLeaves();
   }, [user]);
@@ -57,24 +32,19 @@ export default function AnnualLeaveTab() {
     );
   }
 
-  const start = new Date(settings.employment_start_date);
-  const today = new Date();
-  const yearsWorked = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 365.25));
-
-  let earnedLeave = 0;
-  for (let i = 1; i <= yearsWorked; i++) {
-    if (i <= 5) earnedLeave += 14;
-    else if (i < 15) earnedLeave += 20;
-    else earnedLeave += 26;
-  }
-
-  const nextLeaveDate = new Date(start);
-  nextLeaveDate.setFullYear(start.getFullYear() + yearsWorked + 1);
-  const nextLeaveDays = (yearsWorked + 1) <= 5 ? 14 : ((yearsWorked + 1) < 15 ? 20 : 26);
-
   const pastUsed = settings.past_used_leave || 0;
-  const totalUsedLeave = pastUsed + calendarUsedLeave;
-  const remainingLeave = earnedLeave - totalUsedLeave;
+  const {
+    yearsWorked,
+    earnedLeave,
+    nextLeaveDate,
+    nextLeaveDays,
+    totalUsedLeave,
+    remainingLeave,
+  } = calculateAnnualLeaveRights({
+    employmentStartDate: settings.employment_start_date,
+    pastUsedLeave: pastUsed,
+    calendarUsedLeave,
+  });
 
   const saveLeaveBalance = async () => {
     if (!user || knownLeaveBalance === '') return;
@@ -149,13 +119,13 @@ export default function AnnualLeaveTab() {
         </div>
         <div className="flex-1 w-full flex flex-col gap-2">
           <div className="flex gap-2 w-full">
-            <input type="number" min="0" className="input p-2 input-bordered bg-base-200 flex-1 focus:ring-2 focus:ring-pink-500" placeholder="Gerçek bakiyem (Gün)" value={knownLeaveBalance} onChange={(e) => setKnownLeaveBalance(e.target.value)} />
+            <input type="number" min="0" className="input px-4 input-bordered bg-base-200 flex-1 focus:ring-2 focus:ring-pink-500" placeholder="Gerçek bakiyem (Gün)" value={knownLeaveBalance} onChange={(e) => setKnownLeaveBalance(e.target.value)} />
 
-            <button className="btn p-4 bg-pink-600 hover:bg-pink-700 text-white border-none shadow-lg shadow-pink-900/40" onClick={saveLeaveBalance} disabled={isSavingLeave || knownLeaveBalance === ''}>
+            <button className="btn px-5 bg-pink-600 hover:bg-pink-700 text-white border-none shadow-lg shadow-pink-900/40" onClick={saveLeaveBalance} disabled={isSavingLeave || knownLeaveBalance === ''}>
               {isSavingLeave ? <span className="loading loading-spinner"></span> : 'Eşitle'}
             </button>
 
-            <button className="btn p-4 bg-red-600 hover:bg-red-700 text-white border-none shadow-lg shadow-red-900/40" title="Sıfırla" onClick={resetLeaveBalance} disabled={isSavingLeave}>
+            <button className="btn px-5 bg-red-600 hover:bg-red-700 text-white border-none shadow-lg shadow-red-900/40" title="Sıfırla" onClick={resetLeaveBalance} disabled={isSavingLeave}>
               Sıfırla
             </button>
           </div>

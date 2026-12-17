@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
+import { useCVStore } from '../../store/useCVStore';
+import { clearUserOfflineData } from '../../services/offlineStorage';
 import { supabase } from '../../lib/supabaseClient';
 import { downloadDataAsJSON } from '../../utils/exportUtils';
 import Alert from '../shared/Alert';
@@ -68,6 +70,8 @@ export default function AccountSection() {
       const { error } = await supabase.rpc('delete_user_account');
       if (error) throw error;
 
+      clearUserOfflineData(user.id);
+      useCVStore.getState().resetForm();
       await supabase.auth.signOut();
       setUser(null);
       setSession(null);

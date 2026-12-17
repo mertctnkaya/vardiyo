@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { calculateShortWorkPay, type ShortWorkResult } from '../../core/laborCalculators';
 
 export default function ShortWorkTab() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [grossSalary, setGrossSalary] = useState<string>(() => {
     return settings?.daily_wage ? (settings.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '';
   });
   const [workType, setWorkType] = useState<'kisa' | 'yarim'>('kisa');
 
-  const [result, setResult] = useState<any>(null);
-
-  const CURRENT_GROSS_MIN_WAGE = 20002.50;
-
-
+  const [result, setResult] = useState<ShortWorkResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleCalculate = () => {
@@ -28,31 +25,7 @@ export default function ShortWorkTab() {
       return;
     }
 
-    if (workType === 'kisa') {
-      let allowance = gross * 0.60;
-      const maxLimit = CURRENT_GROSS_MIN_WAGE * 1.50;
-
-      if (allowance > maxLimit) allowance = maxLimit;
-      const stampDuty = allowance * 0.00759;
-
-      setResult({
-        type: 'kisa',
-        netAllowance: (allowance - stampDuty).toFixed(2),
-        stampDuty: stampDuty.toFixed(2),
-        maxCapped: allowance === maxLimit
-      });
-    } else {
-      const employerHalfGross = gross / 2;
-      const iskurHalfGross = CURRENT_GROSS_MIN_WAGE / 2;
-      const iskurStampDuty = iskurHalfGross * 0.00759;
-      const iskurNet = iskurHalfGross - iskurStampDuty;
-
-      setResult({
-        type: 'yarim',
-        employerGross: employerHalfGross.toFixed(2),
-        iskurNet: iskurNet.toFixed(2),
-      });
-    }
+    setResult(calculateShortWorkPay({ grossSalary: gross, workType }));
   };
 
   return (

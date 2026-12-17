@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { calculateUnemploymentPay, type UnemploymentResult } from '../../core/laborCalculators';
 
 export default function UnemploymentTab() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [salary, setSalary] = useState<string>(() => settings?.daily_wage ? (settings.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '');
   const [salaryType, setSalaryType] = useState<'net' | 'gross'>('gross');
   const [premiumDays, setPremiumDays] = useState<string>('600');
 
-  const [result, setResult] = useState<any>(null);
-
-  const CURRENT_GROSS_MIN_WAGE = 20002.50;
-
+  const [result, setResult] = useState<UnemploymentResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleCalculate = () => {
@@ -20,36 +18,15 @@ export default function UnemploymentTab() {
       return;
     }
 
-    let gross = Number(salary);
-    if (gross <= 0 || gross > 2000000) {
+    const inputVal = Number(salary);
+    if (inputVal <= 0 || inputVal > 2000000) {
       setFeedback("Lütfen 0 ile 2.000.000 ₺ arası geçerli bir maaş girin.");
       return;
     }
-    if (salaryType === 'net') {
-      gross = gross / 0.7149;
-    }
 
-    let calculatedAllowance = gross * 0.40;
-    const maxLimit = CURRENT_GROSS_MIN_WAGE * 0.80;
-
-    if (calculatedAllowance > maxLimit) calculatedAllowance = maxLimit;
-
-    const stampDuty = calculatedAllowance * 0.00759;
-    const netAllowance = calculatedAllowance - stampDuty;
-
-    let duration = 0;
-    if (premiumDays === '600') duration = 6;
-    else if (premiumDays === '900') duration = 8;
-    else if (premiumDays === '1080') duration = 10;
-
-    setResult({
-      netAllowance: netAllowance.toFixed(2),
-      stampDuty: stampDuty.toFixed(2),
-      grossAllowance: calculatedAllowance.toFixed(2),
-      duration,
-      totalPayment: (netAllowance * duration).toFixed(2),
-      estimatedGross: gross.toFixed(2)
-    });
+    const daysNum = Number(premiumDays);
+    const safeDays: 600 | 900 | 1080 = daysNum === 1080 ? 1080 : daysNum === 900 ? 900 : 600;
+    setResult(calculateUnemploymentPay({ salary: inputVal, salaryType, premiumDays: safeDays }));
   };
 
   return (

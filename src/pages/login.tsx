@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { usePageTitle } from '../hooks/usePageTitle';
 import Alert from '../components/shared/Alert';
@@ -8,6 +9,7 @@ export default function Login() {
   usePageTitle('Giriş Yap');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -56,7 +58,7 @@ export default function Login() {
             <input
               type="email"
               placeholder="ornek@email.com"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
+              className="input input-bordered w-full h-12 px-4 bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -65,14 +67,24 @@ export default function Login() {
 
           <div className="form-control w-full">
             <label className="label pb-1"><span className="label-text font-bold text-base-content/80">Şifre</span></label>
-            <input
-              type="password"
-              placeholder="••••••"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="••••••"
+                className="input input-bordered w-full h-12 pl-4 pr-12 bg-base-200 focus:ring-2 focus:ring-indigo-500"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-base-content/60 hover:text-base-content p-1"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
             <label className="label pt-2 pb-0 justify-end">
               <Link to="/forgot-password" className="text-xs font-bold text-indigo-400 hover:text-indigo-300 hover:underline transition-colors">Şifremi Unuttum</Link>
             </label>
@@ -81,7 +93,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="btn w-full bg-indigo-600 hover:bg-indigo-700 text-white border-none shadow-lg shadow-indigo-900/50 mt-4"
+            className="btn w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white border-none shadow-lg shadow-indigo-900/50 mt-4"
           >
             {loading ? <span className="loading loading-spinner"></span> : 'Giriş Yap'}
           </button>

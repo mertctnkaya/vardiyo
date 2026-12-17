@@ -36,6 +36,7 @@ export interface PayrollResult {
   cumulativeTaxBase?: number;
   taxBracketLabel?: string;
   isBracketCrossed?: boolean;
+  isSgkCapped?: boolean;
 }
 
 export interface SeveranceResult {
@@ -49,6 +50,9 @@ export interface SeveranceResult {
   noticeNet: number;
   noticeStampTax: number;
   totalNet: number;
+  isCapped?: boolean;
+  appliedCeiling?: number;
+  uncappedSeveranceGross?: number;
 }
 
 export interface HourlyCalcResult {
@@ -77,5 +81,6 @@ export interface LegacyPayrollData {
   previousCumulativeBase?: number;
   taxBracketLabel?: string;
   isBracketCrossed?: boolean;
+  isSgkCapped?: boolean;
   bracketBreakdown?: Array<{ bracketRate: number; portionAmount: number; taxAmount: number }>;
 }

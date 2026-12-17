@@ -30,10 +30,26 @@ self.addEventListener('push', function(event) {
 
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
-  
-  if (event.notification.data && event.notification.data.url) {
-    event.waitUntil(
-      clients.openWindow(event.notification.data.url)
-    );
+
+  const rawUrl = event.notification.data && event.notification.data.url;
+  let targetUrl = '/';
+
+  if (typeof rawUrl === 'string') {
+    if (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) {
+      targetUrl = rawUrl;
+    } else {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.origin === self.location.origin) {
+          targetUrl = parsed.pathname + parsed.search + parsed.hash;
+        }
+      } catch {
+        targetUrl = '/';
+      }
+    }
   }
+
+  event.waitUntil(
+    clients.openWindow(targetUrl)
+  );
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import Alert from '../shared/Alert';
 import UserManageModal from './UserManageModal';
 import type { PremiumTabProps } from '../../types';
@@ -7,23 +7,38 @@ import type { AdminUser } from '../../types';
 export default function PremiumTab({ users, actionFeedback, onGrantPremium, onDeleteAccount, onSendNotification }: PremiumTabProps) {
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [nowMs] = useState(() => Date.now());
 
-  const sortedUsers = [...users].sort((a, b) => {
-    const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return dateB - dateA;
-  });
+  const sortedUsers = useMemo(() => {
+    return [...users].sort((a, b) => {
+      const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return dateB - dateA;
+    });
+  }, [users]);
 
-  const filteredUsers = sortedUsers.filter((u) => {
+  const filteredUsers = useMemo(() => {
     const q = searchQuery.toLowerCase();
-    return u.email.toLowerCase().includes(q) || (u.name?.toLowerCase().includes(q));
-  });
+    return sortedUsers.filter((u) => u.email.toLowerCase().includes(q) || u.name?.toLowerCase().includes(q));
+  }, [sortedUsers, searchQuery]);
+
+  const stats = useMemo(() => {
+    let premium = 0;
+    let active = 0;
+    let passive = 0;
+    for (const u of users) {
+      if (u.premium_until && new Date(u.premium_until).getTime() > nowMs) premium++;
+      if (u.has_settings && (u.logs_count ?? 0) > 0) active++;
+      else passive++;
+    }
+    return { premium, active, passive };
+  }, [users, nowMs]);
 
   const getPlanBadge = (u: AdminUser) => {
     if (u.role === 'admin') return <span className="badge badge-sm bg-red-900/30 text-red-400 border-red-500/30">Kurucu</span>;
-    if (!u.premium_until || new Date(u.premium_until) <= new Date()) return <span className="badge badge-sm bg-base-300/30 text-base-content/40 border-base-300">Ücretsiz</span>;
+    if (!u.premium_until || new Date(u.premium_until).getTime() <= nowMs) return <span className="badge badge-sm bg-base-300/30 text-base-content/40 border-base-300">Ücretsiz</span>;
     if (u.premium_until.includes('2099')) return <span className="badge badge-sm bg-emerald-900/30 text-emerald-400 border-emerald-500/30">✨ Sınırsız</span>;
-    const diffDays = Math.ceil((new Date(u.premium_until).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.ceil((new Date(u.premium_until).getTime() - nowMs) / (1000 * 60 * 60 * 24));
 
     if (diffDays <= 7) return <span className="badge badge-sm bg-base-300/30 text-base-content/50 border-base-300/50">1 Hafta</span>;
     if (diffDays <= 31) return <span className="badge badge-sm bg-sky-900/30 text-sky-400 border-sky-500/30">1 Ay</span>;
@@ -72,9 +87,9 @@ export default function PremiumTab({ users, actionFeedback, onGrantPremium, onDe
       {/* Stats bar */}
       <div className="px-4 pt-3 pb-1 flex flex-wrap gap-3 text-xs text-base-content/50">
         <span>Toplam: <strong className="text-white">{users.length}</strong></span>
-        <span>Premium: <strong className="text-amber-400">{users.filter(u => u.premium_until && new Date(u.premium_until) > new Date()).length}</strong></span>
-        <span>Aktif: <strong className="text-emerald-400">{users.filter(u => u.has_settings && (u.logs_count ?? 0) > 0).length}</strong></span>
-        <span>Pasif: <strong className="text-base-content/30">{users.filter(u => !u.has_settings || !(u.logs_count ?? 0)).length}</strong></span>
+        <span>Premium: <strong className="text-amber-400">{stats.premium}</strong></span>
+        <span>Aktif: <strong className="text-emerald-400">{stats.active}</strong></span>
+        <span>Pasif: <strong className="text-base-content/30">{stats.passive}</strong></span>
       </div>
 
       {/* Table */}

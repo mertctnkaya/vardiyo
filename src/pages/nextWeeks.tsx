@@ -27,7 +27,7 @@ export default function NextWeeks() {
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6);
 
-      let shiftName = '';
+      let shiftName: string;
       if (workType === 'yevmiye') {
         shiftName = 'Yevmiye (Günlük Çalışma)';
       } else if (['fixed', '3-shift', '2-shift'].includes(workType)) {

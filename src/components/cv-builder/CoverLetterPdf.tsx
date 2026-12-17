@@ -99,7 +99,7 @@ export default function CoverLetterPdf({ data }: CoverLetterPdfProps) {
   // İşe Alım / İK için özel, "istekli", "zeki", "hızlı öğrenen", "analitik", "askerlik/tecil/kariyer içermeyen" metin
   const isHR = data.jobTitleName.toLowerCase().includes('işe alım') || data.jobTitleName.toLowerCase().includes('insan kaynakları');
 
-  let p1 = '', p2 = '', p3 = '';
+  let p1: string, p2: string, p3: string;
 
   if (isEn) {
     p1 = `I am writing to express my strong interest in the ${data.jobTitleName} position at your esteemed company. With my background and strong dedication, I am confident in my ability to make an immediate and positive impact on your team.`;

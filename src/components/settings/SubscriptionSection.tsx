@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isAdminUser } from '../../store/useAppStore';
 import PremiumPaywallModal from '../shared/PremiumPaywallModal';
 import { IS_PAYWALL_ACTIVE } from '../../config/premiumFeatures';
 import { useToastStore } from '../../store/useToastStore';
 
 export default function SubscriptionSection() {
-  const { user, settings, isRevenueCatPro } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
-  const { addToast } = useToastStore();
+  const addToast = useToastStore((s) => s.addToast);
 
   if (!user || !settings) return null;
 
@@ -15,8 +17,7 @@ export default function SubscriptionSection() {
 
   // Real active subscription check (ignoring admin bypass)
   const hasActiveSubscription = isRevenueCatPro || (settings.premium_until && new Date(settings.premium_until) > new Date());
-  const isAdmin = settings.role === 'admin';
-  const isTester = user.email === 'm3rt7132@gmail.com';
+  const isAdmin = isAdminUser(user, settings);
 
   const getPlanName = () => {
     if (isLifetime) return '✨ Sınırsız (Ömür Boyu)';
@@ -48,7 +49,7 @@ export default function SubscriptionSection() {
     : null;
 
   const handlePremiumClick = () => {
-    if (!IS_PAYWALL_ACTIVE && !isAdmin && !isTester) {
+    if (!IS_PAYWALL_ACTIVE && !isAdmin) {
       addToast('Vardiyo Premium şu anda kapalı test aşamasındadır.', 'info');
       return;
     }
@@ -82,12 +83,12 @@ export default function SubscriptionSection() {
           )}
         </div>
 
-        {(!isLifetime || isAdmin || isTester) && (
+        {(!isLifetime || isAdmin) && (
           <button
             onClick={handlePremiumClick}
-            className={`btn btn-sm sm:btn-md p-2 ${hasActiveSubscription && !isAdmin ? 'bg-base-300/30 text-base-content/70 hover:bg-base-300 hover:text-white border-none' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-900/50 border-none'}`}
+            className={`btn btn-sm sm:btn-md px-4 ${hasActiveSubscription && !isAdmin ? 'bg-base-300/30 text-base-content/70 hover:bg-base-300 hover:text-white border-none' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-900/50 border-none'}`}
           >
-            {(isAdmin || isTester)
+            {isAdmin
               ? '💳 Ödeme Test Et (Admin)'
               : (hasActiveSubscription ? 'Paketi Uzat / Yönet' : 'Premium\'a Geç')}
           </button>

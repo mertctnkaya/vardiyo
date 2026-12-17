@@ -11,11 +11,12 @@ import YevmiyeSection from '../components/settings/YevmiyeSection';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { triggerHaptic } from '../utils/haptics';
 import { useToastStore } from '../store/useToastStore';
+import type { YevmiyePaymentConfig } from '../types';
 
 export default function Settings() {
   usePageTitle('Ayarlar');
   const { user, setSettings } = useAppStore();
-  const { addToast } = useToastStore();
+  const addToast = useToastStore((s) => s.addToast);
   const [_showAuthModal, setShowAuthModal] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -44,6 +45,12 @@ export default function Settings() {
   const [yevmiyeBaseHours, setYevmiyeBaseHours] = useState('12');
   const [paymentFrequency, setPaymentFrequency] = useState('weekly');
   const [paymentDayOfWeek, setPaymentDayOfWeek] = useState('3');
+  const [yevmiyePaymentConfig, setYevmiyePaymentConfig] = useState<YevmiyePaymentConfig>({
+    monthlyCutoffDay: 1,
+    monthlyPayDelayDays: 5,
+    triMonthlyPayDays: [2, 12, 22],
+    cutoffOffsetDays: 2,
+  });
   const [startingTaxBase, setStartingTaxBase] = useState('0');
 
 
@@ -71,7 +78,15 @@ export default function Settings() {
         if (data.daily_yevmiye) setDailyYevmiye(data.daily_yevmiye.toString());
         if (data.yevmiye_base_hours) setYevmiyeBaseHours(data.yevmiye_base_hours.toString());
         if (data.payment_frequency) setPaymentFrequency(data.payment_frequency);
-        if (data.payment_day_of_week) setPaymentDayOfWeek(data.payment_day_of_week.toString());
+        if (data.payment_day_of_week !== undefined && data.payment_day_of_week !== null) setPaymentDayOfWeek(data.payment_day_of_week.toString());
+        if (data.yevmiye_payment_config) {
+          setYevmiyePaymentConfig({
+            monthlyCutoffDay: data.yevmiye_payment_config.monthlyCutoffDay ?? 1,
+            monthlyPayDelayDays: data.yevmiye_payment_config.monthlyPayDelayDays ?? 5,
+            triMonthlyPayDays: data.yevmiye_payment_config.triMonthlyPayDays ?? [2, 12, 22],
+            cutoffOffsetDays: data.yevmiye_payment_config.cutoffOffsetDays ?? 2,
+          });
+        }
         if (data.starting_tax_base) setStartingTaxBase(data.starting_tax_base.toString());
       }
       setIsLoading(false);
@@ -136,7 +151,7 @@ export default function Settings() {
       }
     }
 
-    if (workType === 'fixed' || workType === 'yevmiye') {
+    if (workType === 'fixed') {
       if (isNaN(durationVal) || durationVal <= 0 || durationVal > 24) {
         return showError('Vardiya süresi 0 ile 24 saat arasında olmalıdır.');
       }
@@ -182,7 +197,8 @@ export default function Settings() {
       daily_yevmiye: Number(dailyYevmiye) || 0,
       yevmiye_base_hours: Number(yevmiyeBaseHours) || 12,
       payment_frequency: paymentFrequency,
-      payment_day_of_week: Number(paymentDayOfWeek) || 3,
+      payment_day_of_week: paymentDayOfWeek !== '' && !Number.isNaN(Number(paymentDayOfWeek)) ? Number(paymentDayOfWeek) : 3,
+      yevmiye_payment_config: yevmiyePaymentConfig,
       starting_tax_base: Number(startingTaxBase) || 0,
       updated_at: new Date().toISOString()
     };
@@ -229,17 +245,20 @@ export default function Settings() {
             restDays={restDays} setRestDays={setRestDays}
           />
 
-          <DateReferencesSection
-            workType={workType}
-            employmentStartDate={employmentStartDate} setEmploymentStartDate={setEmploymentStartDate}
-            shiftEpochDate={shiftEpochDate} setShiftEpochDate={setShiftEpochDate}
-          />
+          {workType !== 'yevmiye' && (
+            <DateReferencesSection
+              workType={workType}
+              employmentStartDate={employmentStartDate} setEmploymentStartDate={setEmploymentStartDate}
+              shiftEpochDate={shiftEpochDate} setShiftEpochDate={setShiftEpochDate}
+            />
+          )}
 
           {workType === 'yevmiye' ? (
             <YevmiyeSection
               dailyYevmiye={dailyYevmiye} setDailyYevmiye={setDailyYevmiye}
               paymentFrequency={paymentFrequency} setPaymentFrequency={setPaymentFrequency}
               paymentDayOfWeek={paymentDayOfWeek} setPaymentDayOfWeek={setPaymentDayOfWeek}
+              yevmiyePaymentConfig={yevmiyePaymentConfig} setYevmiyePaymentConfig={setYevmiyePaymentConfig}
             />
           ) : (
             <PayrollSection

@@ -11,7 +11,7 @@ const formatTimeData = (dateString: string) => {
   const hours = Math.floor(diff / (1000 * 60 * 60));
   const days = Math.floor(hours / 24);
 
-  let relative = '';
+  let relative: string;
   if (minutes < 1) relative = 'Az önce';
   else if (minutes < 60) relative = `${minutes} dakika önce`;
   else if (hours < 24) relative = `${hours} saat önce`;
@@ -95,13 +95,13 @@ export default function NotificationDropdown() {
     if (!user) return;
     
     setNotifications(notifications.filter(n => n.id !== id));
-    await supabase.from('notifications').delete().eq('id', id);
+    await supabase.from('notifications').delete().eq('id', id).eq('user_id', user.id);
   };
 
   const handleNotificationClick = async (notif: any) => {
-    if (!notif.is_read) {
+    if (!notif.is_read && user) {
       setNotifications(notifications.map(n => n.id === notif.id ? { ...n, is_read: true } : n));
-      await supabase.from('notifications').update({ is_read: true }).eq('id', notif.id);
+      await supabase.from('notifications').update({ is_read: true }).eq('id', notif.id).eq('user_id', user.id);
     }
     
     if (notif.is_interactive && notif.link) {

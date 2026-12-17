@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { DayActionModalProps } from '../../types';
 import { getLocalDateString } from '../../utils/dateUtils';
-import { TURKISH_HOLIDAYS_2026 } from '../../constants/holidays';
+import { getTurkishHoliday } from '../../constants/holidays';
 import { saveUserWorkLog, deleteUserWorkLog } from '../../services/dbService';
 import Alert from '../shared/Alert';
 import { useAppStore } from '../../store/useAppStore';
@@ -12,8 +12,8 @@ export default function DayActionModal({
   isOpen, onClose, selectedDay, existingLog, actualToday, user, onUpdateLog, onDeleteLog
 }: DayActionModalProps) {
 
-  const { settings } = useAppStore();
-  const { addToast } = useToastStore();
+  const settings = useAppStore((s) => s.settings);
+  const addToast = useToastStore((s) => s.addToast);
   const isYevmiye = settings?.work_type === 'yevmiye';
 
   const [logHours, setLogHours] = useState('');
@@ -107,7 +107,7 @@ export default function DayActionModal({
 
   const isFutureDay = selectedDay && !selectedDay.isPast && selectedDay.date.toDateString() !== actualToday.toDateString();
   const dateKeyForSelected = selectedDay ? getLocalDateString(selectedDay.date) : '';
-  const selectedHolidayName = TURKISH_HOLIDAYS_2026[dateKeyForSelected];
+  const selectedHolidayName = getTurkishHoliday(dateKeyForSelected);
   const isSelectedHoliday = !!selectedHolidayName;
 
   return (

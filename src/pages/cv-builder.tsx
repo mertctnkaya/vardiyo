@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { useCVStore } from '../store/useCVStore';
 import StepPersonal from '../components/cv-builder/StepPersonal';
 import StepJobTitle from '../components/cv-builder/StepJobTitle';
 import StepExperience from '../components/cv-builder/StepExperience';
 import StepSkills from '../components/cv-builder/StepSkills';
 import StepFinalize from '../components/cv-builder/StepFinalize';
-import CVPreview from '../components/cv-builder/CVPreview';
 import Alert from '../components/shared/Alert';
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+
+const CVPreview = lazy(() => import('../components/cv-builder/CVPreview'));
 
 const steps = [
   { id: 1, title: 'Kişisel' },
@@ -20,8 +21,8 @@ const steps = [
 ];
 
 export default function CVBuilderPage() {
-  const { currentStep } = useCVStore();
-  const { isOnline } = useAppStore();
+  const currentStep = useCVStore((s) => s.currentStep);
+  const isOnline = useAppStore((s) => s.isOnline);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   const renderStep = () => {
@@ -37,7 +38,11 @@ export default function CVBuilderPage() {
       case 5:
         return <StepFinalize />;
       case 6:
-        return <CVPreview />;
+        return (
+          <Suspense fallback={<div className="flex justify-center py-12"><span className="loading loading-spinner loading-lg text-indigo-500"></span></div>}>
+            <CVPreview />
+          </Suspense>
+        );
       default:
         return <StepPersonal />;
     }

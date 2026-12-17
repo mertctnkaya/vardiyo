@@ -1,16 +1,17 @@
 /// <reference types="vite-plugin-pwa/client" />
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { isNative } from '../../utils/isNative';
 
-export default function PwaUpdatePrompt() {
+function PwaUpdatePromptInner() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegistered(r: any) {
-      console.log('SW Registered:', r);
+    onRegistered(r: ServiceWorkerRegistration | undefined) {
+      if (import.meta.env.DEV) console.log('SW Registered:', r);
     },
-    onRegisterError(error: any) {
-      console.log('SW registration error', error);
+    onRegisterError(error: unknown) {
+      console.warn('SW registration error', error);
     },
   });
 
@@ -33,13 +34,13 @@ export default function PwaUpdatePrompt() {
         <div className="flex gap-2 justify-end">
           <button
             onClick={() => setNeedRefresh(false)}
-            className="btn btn-sm p-3 btn-ghost text-indigo-300 hover:bg-indigo-800/50"
+            className="btn btn-sm px-4 btn-ghost text-indigo-300 hover:bg-indigo-800/50"
           >
             Sonra
           </button>
           <button
             onClick={() => updateServiceWorker(true)}
-            className="btn btn-sm p-3 bg-indigo-500 hover:bg-indigo-400 text-white border-none shadow-lg shadow-indigo-900/50"
+            className="btn btn-sm px-4 bg-indigo-500 hover:bg-indigo-400 text-white border-none shadow-lg shadow-indigo-900/50"
           >
             Yenile
           </button>
@@ -47,5 +48,10 @@ export default function PwaUpdatePrompt() {
       </div>
     </div>
   );
+}
+
+export default function PwaUpdatePrompt() {
+  if (isNative()) return null;
+  return <PwaUpdatePromptInner />;
 }
 

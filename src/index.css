@@ -22,3 +22,55 @@ html, body {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* Akıcı Sayfa & Kart Geçişleri + Dokunma Hissiyatı */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.btn {
+  transition: transform 100ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.btn:not(:disabled):not(.btn-disabled):active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-fade-in-up {
+    animation: none;
+  }
+  .btn {
+    transition: none;
+  }
+  .btn:not(:disabled):not(.btn-disabled):active {
+    transform: none;
+  }
+}

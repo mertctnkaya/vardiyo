@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { calculateMaternityLeave, type MaternityLeaveResult } from '../../core/laborCalculators';
 
 export default function MaternityLeaveTab() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [grossSalary, setGrossSalary] = useState<string>(() => {
     return settings?.daily_wage ? (settings.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '';
   });
   const [birthDate, setBirthDate] = useState<string>('');
 
-  const [result, setResult] = useState<any>(null);
-
-
+  const [result, setResult] = useState<MaternityLeaveResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleCalculate = () => {
@@ -26,29 +25,7 @@ export default function MaternityLeaveTab() {
       return;
     }
 
-    const date = new Date(birthDate);
-
-    const totalDays = 112;
-    const dailyGross = gross / 30;
-    const totalAllowance = (dailyGross * (2 / 3)) * totalDays;
-
-    const startDate = new Date(date);
-    startDate.setDate(startDate.getDate() - (8 * 7));
-
-    const endDate = new Date(date);
-    endDate.setDate(endDate.getDate() + (8 * 7));
-
-    const lactationEnd = new Date(date);
-    lactationEnd.setFullYear(lactationEnd.getFullYear() + 1);
-
-    const formatDate = (d: Date) => d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
-
-    setResult({
-      totalAllowance: totalAllowance.toFixed(2),
-      startDate: formatDate(startDate),
-      endDate: formatDate(endDate),
-      lactationEnd: formatDate(lactationEnd)
-    });
+    setResult(calculateMaternityLeave({ grossSalary: gross, birthDate }));
   };
 
   return (
@@ -110,6 +87,9 @@ export default function MaternityLeaveTab() {
                 <p className="text-xs sm:text-sm font-bold text-indigo-300 mb-2">SGK TOPLAM ANALIK ÖDENEĞİ</p>
                 <p className="text-3xl sm:text-4xl font-black text-white">₺ {result.totalAllowance}</p>
                 <p className="text-[10px] text-indigo-300/60 mt-2">*İzin bitiminde PTT veya Banka hesabınıza yatırılır.</p>
+                {result.isSgkCapped && (
+                  <p className="text-[10px] text-amber-400 mt-1">* 2026 SGK tavanı (297.270 ₺) uygulanmıştır.</p>
+                )}
               </div>
 
               <div className="space-y-3">

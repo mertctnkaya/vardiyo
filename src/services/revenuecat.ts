@@ -6,12 +6,13 @@ export const REVENUECAT_ENTITLEMENT = 'pro';
 
 export const initRevenueCat = async (userId: string | undefined) => {
   if (!isNative()) {
-    console.log('[RevenueCat] Web ortamında atlanıyor.');
     return;
   }
 
   try {
-    await Purchases.setLogLevel({ level: LOG_LEVEL.DEBUG });
+    await Purchases.setLogLevel({
+      level: import.meta.env.DEV ? LOG_LEVEL.DEBUG : LOG_LEVEL.WARN,
+    });
 
     const platform = (window as any).Capacitor?.getPlatform();
     let apiKey = '';
@@ -28,7 +29,6 @@ export const initRevenueCat = async (userId: string | undefined) => {
     }
 
     await Purchases.configure({ apiKey, appUserID: userId });
-    console.log('[RevenueCat] Başarıyla başlatıldı.');
   } catch (error) {
     console.error('[RevenueCat] Başlatma hatası:', error);
   }
@@ -72,7 +72,6 @@ export const purchasePackage = async (pack: PurchasesPackage): Promise<CustomerI
     return customerInfo;
   } catch (error: any) {
     if (error.userCancelled) {
-      console.log('[RevenueCat] Kullanıcı satın almayı iptal etti.');
       return null;
     }
     console.error('[RevenueCat] Satın alma hatası:', error);

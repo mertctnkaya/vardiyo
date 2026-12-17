@@ -1,19 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PayrollTab from '../components/calculations/PayrollTab';
-import DataVisualizerTab from '../components/calculations/DataVisualizerTab';
-import AnnualLeaveTab from '../components/calculations/AnnualLeaveTab';
-import SeveranceTab from '../components/calculations/SeveranceTab';
-import HourlyTab from '../components/calculations/HourlyTab';
-import MonthlyToolsTab from '../components/calculations/MonthlyToolsTab';
-import UnemploymentTab from '../components/calculations/UnemploymentTab';
-import RaiseSimulatorTab from '../components/calculations/RaiseSimulatorTab';
-import ReportPayTab from '../components/calculations/ReportPayTab';
-import ShortWorkTab from '../components/calculations/ShortWorkTab';
-import MaternityLeaveTab from '../components/calculations/MaternityLeaveTab';
 import Alert from '../components/shared/Alert';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAppStore } from '../store/useAppStore';
+
+const DataVisualizerTab = lazy(() => import('../components/calculations/DataVisualizerTab'));
+const AnnualLeaveTab = lazy(() => import('../components/calculations/AnnualLeaveTab'));
+const SeveranceTab = lazy(() => import('../components/calculations/SeveranceTab'));
+const HourlyTab = lazy(() => import('../components/calculations/HourlyTab'));
+const MonthlyToolsTab = lazy(() => import('../components/calculations/MonthlyToolsTab'));
+const UnemploymentTab = lazy(() => import('../components/calculations/UnemploymentTab'));
+const RaiseSimulatorTab = lazy(() => import('../components/calculations/RaiseSimulatorTab'));
+const ReportPayTab = lazy(() => import('../components/calculations/ReportPayTab'));
+const ShortWorkTab = lazy(() => import('../components/calculations/ShortWorkTab'));
+const MaternityLeaveTab = lazy(() => import('../components/calculations/MaternityLeaveTab'));
 
 type TabType = 'payroll' | 'charts' | 'annual_leave' | 'tazminat' | 'hourly' | 'tools' | 'unemployment' | 'raise' | 'report' | 'short_work' | 'maternity';
 type CategoryType = 'bordro' | 'izinler' | 'odenek';
@@ -71,7 +72,7 @@ export default function Calculations() {
     }
   }, [searchParams]);
 
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const isYevmiye = settings?.work_type === 'yevmiye';
 
   const handleCategoryClick = (cat: CategoryType) => {
@@ -167,17 +168,19 @@ export default function Calculations() {
       </div>
 
       <div className="w-full max-w-5xl">
-        {activeTab === 'payroll' && <PayrollTab />}
-        {activeTab === 'charts' && <DataVisualizerTab />}
-        {activeTab === 'annual_leave' && <AnnualLeaveTab />}
-        {activeTab === 'tazminat' && <SeveranceTab />}
-        {activeTab === 'hourly' && <HourlyTab />}
-        {activeTab === 'tools' && <MonthlyToolsTab />}
-        {activeTab === 'unemployment' && <UnemploymentTab />}
-        {activeTab === 'raise' && <RaiseSimulatorTab />}
-        {activeTab === 'report' && <ReportPayTab />}
-        {activeTab === 'short_work' && <ShortWorkTab />}
-        {activeTab === 'maternity' && <MaternityLeaveTab />}
+        <Suspense fallback={<div className="flex justify-center py-16"><span className="loading loading-spinner loading-lg text-indigo-500"></span></div>}>
+          {activeTab === 'payroll' && <PayrollTab />}
+          {activeTab === 'charts' && <DataVisualizerTab />}
+          {activeTab === 'annual_leave' && <AnnualLeaveTab />}
+          {activeTab === 'tazminat' && <SeveranceTab />}
+          {activeTab === 'hourly' && <HourlyTab />}
+          {activeTab === 'tools' && <MonthlyToolsTab />}
+          {activeTab === 'unemployment' && <UnemploymentTab />}
+          {activeTab === 'raise' && <RaiseSimulatorTab />}
+          {activeTab === 'report' && <ReportPayTab />}
+          {activeTab === 'short_work' && <ShortWorkTab />}
+          {activeTab === 'maternity' && <MaternityLeaveTab />}
+        </Suspense>
       </div>
     </div>
   );

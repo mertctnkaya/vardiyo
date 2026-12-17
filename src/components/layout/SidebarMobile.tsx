@@ -2,40 +2,51 @@ import { Link } from 'react-router-dom';
 import type { SidebarProps } from '../../types';
 import { useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { triggerHaptic } from '../../utils/haptics';
 
 export default function Sidebar({ user, isFounder, onLogout, onClose }: SidebarProps) {
-  const { unreadTicketCount } = useAppStore();
+  const unreadTicketCount = useAppStore((s) => s.unreadTicketCount);
 
   useEffect(() => {
+    const EDGE_ZONE_PX = 28;
     let touchStartX = 0;
     let touchStartY = 0;
+    let startedInEdge = false;
+    let gestureHandled = false;
 
     const handleTouchStart = (e: TouchEvent) => {
-      touchStartX = e.changedTouches[0].screenX;
-      touchStartY = e.changedTouches[0].screenY;
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      startedInEdge = touchStartX <= EDGE_ZONE_PX;
+      gestureHandled = false;
     };
 
-    const handleTouchEnd = (e: TouchEvent) => {
-      const touchEndX = e.changedTouches[0].screenX;
-      const touchEndY = e.changedTouches[0].screenY;
+    const handleTouchMove = (e: TouchEvent) => {
+      if (gestureHandled || e.touches.length !== 1) return;
+      const drawerCheckbox = document.getElementById('mobile-drawer') as HTMLInputElement | null;
+      if (!drawerCheckbox) return;
 
-      const deltaX = touchEndX - touchStartX;
-      const deltaY = touchEndY - touchStartY;
+      const deltaX = e.touches[0].clientX - touchStartX;
+      const deltaY = e.touches[0].clientY - touchStartY;
 
-      if (touchStartX < 120 && deltaX > 40 && Math.abs(deltaY) < 90) {
-        const drawerCheckbox = document.getElementById('mobile-drawer') as HTMLInputElement | null;
-        if (drawerCheckbox && !drawerCheckbox.checked) {
-          drawerCheckbox.checked = true;
-        }
+      if (!drawerCheckbox.checked && startedInEdge && deltaX > 28 && Math.abs(deltaX) > Math.abs(deltaY) * 1.4) {
+        drawerCheckbox.checked = true;
+        gestureHandled = true;
+        triggerHaptic('light');
+      } else if (drawerCheckbox.checked && deltaX < -40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.4) {
+        drawerCheckbox.checked = false;
+        gestureHandled = true;
+        triggerHaptic('light');
       }
     };
 
-    document.addEventListener('touchstart', handleTouchStart);
-    document.addEventListener('touchend', handleTouchEnd);
+    document.addEventListener('touchstart', handleTouchStart, { passive: true });
+    document.addEventListener('touchmove', handleTouchMove, { passive: true });
 
     return () => {
       document.removeEventListener('touchstart', handleTouchStart);
-      document.removeEventListener('touchend', handleTouchEnd);
+      document.removeEventListener('touchmove', handleTouchMove);
     };
   }, []);
   return (

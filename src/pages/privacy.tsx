@@ -39,7 +39,7 @@ export default function PrivacyPolicy() {
 
         <h3 className="text-indigo-400 mt-8">5. Hesap Silme</h3>
         <p className="text-base-content/80">
-          Kullanıcılar diledikleri zaman hesaplarını ve bağlı tüm verilerini (mesai kayıtları, ayarlar vb.) Ayarlar menüsünden kalıcı olarak silebilirler. Silinen veriler geri getirilemez.
+          Kullanıcılar diledikleri zaman hesaplarını ve bağlı tüm verilerini (mesai kayıtları, ayarlar vb.) Profil (Hesabım) sayfasından kalıcı olarak silebilirler. Silinen veriler geri getirilemez.
         </p>
 
         <h3 className="text-indigo-400 mt-8">6. İletişim</h3>

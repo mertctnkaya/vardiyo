@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, isAdminUser } from '../store/useAppStore';
 import type { ContactMessage, AdminUser } from '../types';
 
 import AdminHeader from '../components/admin/AdminHeader';
@@ -16,12 +16,15 @@ import { useToastStore } from '../store/useToastStore';
 export default function AdminPanel() {
   usePageTitle('Yönetici Paneli');
   const { user, settings } = useAppStore();
-  const { addToast } = useToastStore();
+  const addToast = useToastStore((s) => s.addToast);
+  const isAdmin = isAdminUser(user, settings);
+  const isCheckingAdmin = Boolean(user && !settings && user.app_metadata?.role !== 'admin');
 
   const [activeTab, setActiveTab] = useState<'premium' | 'messages' | 'stats' | 'broadcast'>('premium');
   const [activeChatTicket, setActiveChatTicket] = useState<ContactMessage | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [actionFeedback, _setActionFeedback] = useState('');
+  void actionFeedback;
 
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
@@ -89,6 +92,7 @@ export default function AdminPanel() {
   };
 
   useEffect(() => {
+    if (!isAdmin) return;
     fetchData();
 
     // Subscribe to any new tickets
@@ -119,7 +123,7 @@ export default function AdminPanel() {
       supabase.removeChannel(channel1);
       supabase.removeChannel(channel2);
     };
-  }, []);
+  }, [isAdmin]);
 
   const handleGrantPremium = async (userId: string, monthsToAdd: number) => {
     const targetUser = users.find(u => u.id === userId);
@@ -148,10 +152,10 @@ export default function AdminPanel() {
 
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, premium_until: premiumUntilStr } : u));
 
-    const { error } = await supabase
-      .from('user_settings')
-      .update({ premium_until: premiumUntilStr })
-      .eq('user_id', userId);
+    const { error } = await supabase.rpc('admin_grant_premium', {
+      target_user_id: userId,
+      new_premium_until: premiumUntilStr,
+    });
 
     if (error) {
       addToast('Hata: ' + error.message, 'error');
@@ -161,7 +165,7 @@ export default function AdminPanel() {
 
       // Send in-app notification to the user
       if (monthsToAdd > 0) {
-        let durationText = '';
+        let durationText: string;
         if (monthsToAdd === 999) durationText = 'Ömür Boyu Sınırsız';
         else if (monthsToAdd === 0.25) durationText = '1 Haftalık';
         else if (monthsToAdd === 1) durationText = '1 Aylık';
@@ -222,21 +226,15 @@ export default function AdminPanel() {
 
       if (dbError) throw dbError;
 
-      // Try to send push if user has subscription
-      const { data: userSettings } = await supabase
-        .from('user_settings')
-        .select('push_subscription')
-        .eq('user_id', userId)
-        .single();
-
-      if (userSettings?.push_subscription) {
-        await supabase.functions.invoke('send-push', {
+      // Try to send push if user has subscription (server looks up subscription)
+      await supabase.functions
+        .invoke('send-push', {
           body: {
-            subscription: userSettings.push_subscription,
+            targetUserId: userId,
             payload: { title: 'Yönetici Mesajı', message: message, url: '/' }
           }
-        });
-      }
+        })
+        .catch(() => {});
 
       addToast('Bildirim başarıyla gönderildi.', 'success');
     } catch (error: any) {
@@ -253,14 +251,22 @@ export default function AdminPanel() {
     }
   };
 
-  if (!user || (user.email !== 'm3rt7132@gmail.com' && settings?.role !== 'admin')) {
+  if (isCheckingAdmin) {
+    return (
+      <div className="flex justify-center items-center py-20 w-full">
+        <span className="loading loading-spinner loading-lg text-emerald-500"></span>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return <Navigate to="/" replace />;
   }
 
   return (
     <div className="flex flex-col items-center animate-fade-in w-full pb-10">
 
-      <AdminHeader email={user.email || ''} />
+      <AdminHeader email={user?.email || ''} />
 
       <div className="w-full max-w-5xl px-2 mb-6">
         <div className="tabs tabs-boxed bg-[#16191d] p-1 border border-base-300 flex-wrap justify-center sm:justify-start gap-1">

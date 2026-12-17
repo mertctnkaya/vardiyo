@@ -1,6 +1,6 @@
 import { useOutletContext } from "react-router-dom";
 import { useAppStore } from "../store/useAppStore";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { fetchUserReminders, toggleUserReminder, deleteUserReminder } from "../services/dbService";
 import { useNavigate } from "react-router-dom";
@@ -17,13 +17,15 @@ import ReminderModal from '../components/current-shift/ReminderModal';
 import GuestPromoCard from '../components/current-shift/GuestPromoCard';
 
 import { usePageTitle } from '../hooks/usePageTitle';
-import ShareCardModal from '../components/shared/ShareCardModal';
+
+const ShareCardModal = lazy(() => import('../components/shared/ShareCardModal'));
 
 import type { ShiftContextType } from '../types';
 export default function CurrentShift() {
   usePageTitle('Güncel Vardiya');
   const { targetDate, setTargetDate, currentShift } = useOutletContext<ShiftContextType>();
-  const { user, settings } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
   const navigate = useNavigate();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -93,9 +95,6 @@ export default function CurrentShift() {
         }
       }
     };
-    fetchPauseConfig();
-    fetchReminders();
-
     Promise.all([fetchPauseConfig(), fetchReminders()]).then(() => {
       setIsLoading(false);
     });
@@ -133,7 +132,7 @@ export default function CurrentShift() {
     if (currentShift.id === -1) return null;
     const start = settings?.shift_start_time || '08:00';
     const type = settings?.work_type || '3-shift';
-    let duration = 8, offset = 0;
+    let duration: number, offset = 0;
 
     if (type === 'fixed') return `${start} - ${settings?.shift_end_time || '18:00'}`;
     if (type === 'yevmiye') return `${settings?.yevmiye_base_hours || 12} Saatlik Mesai (Yevmiye)`;
@@ -198,11 +197,15 @@ export default function CurrentShift() {
 
       <GuestPromoCard user={user} />
 
-      <ShareCardModal
-        isOpen={showShareModal}
-        onClose={() => setShowShareModal(false)}
-        targetDate={targetDate}
-      />
+      {showShareModal && (
+        <Suspense fallback={null}>
+          <ShareCardModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            targetDate={targetDate}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

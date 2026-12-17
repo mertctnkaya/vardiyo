@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { usePageTitle } from '../hooks/usePageTitle';
 import Alert from '../components/shared/Alert';
@@ -10,6 +11,8 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -95,7 +98,7 @@ export default function Register() {
             <input
               type="text"
               placeholder="Adınız ve Soyadınız"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
+              className="input input-bordered w-full h-12 px-4 bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -110,7 +113,7 @@ export default function Register() {
             <input
               type="email"
               placeholder="ornek@email.com"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
+              className="input input-bordered w-full h-12 px-4 bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -122,36 +125,56 @@ export default function Register() {
             <label className="label">
               <span className="label-text font-bold text-base-content/80">Şifre</span>
             </label>
-            <input
-              type="password"
-              placeholder="En az 6 karakter"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={loading || successMsg.length > 0}
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="En az 6 karakter"
+                className="input input-bordered w-full h-12 pl-4 pr-12 bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={loading || successMsg.length > 0}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-base-content/60 hover:text-base-content p-1"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           </div>
 
           <div className="form-control w-full">
             <label className="label">
               <span className="label-text font-bold text-base-content/80">Şifre (Tekrar)</span>
             </label>
-            <input
-              type="password"
-              placeholder="••••••••"
-              className="input input-bordered w-full bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              required
-              disabled={loading || successMsg.length > 0}
-            />
+            <div className="relative">
+              <input
+                type={showPasswordConfirm ? 'text' : 'password'}
+                placeholder="••••••••"
+                className="input input-bordered w-full h-12 pl-4 pr-12 bg-base-200 focus:ring-2 focus:ring-indigo-500 transition-all"
+                value={passwordConfirm}
+                onChange={(e) => setPasswordConfirm(e.target.value)}
+                required
+                disabled={loading || successMsg.length > 0}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasswordConfirm((prev) => !prev)}
+                aria-label={showPasswordConfirm ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-base-content/60 hover:text-base-content p-1"
+              >
+                {showPasswordConfirm ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={loading || successMsg.length > 0}
-            className="btn w-full bg-indigo-600 hover:bg-indigo-700 text-white border-none shadow-lg shadow-indigo-900/50 mt-6"
+            className="btn w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white border-none shadow-lg shadow-indigo-900/50 mt-6"
           >
             {loading ? <span className="loading loading-spinner"></span> : 'Kayıt Ol'}
           </button>

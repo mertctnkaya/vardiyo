@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
+import { calculateRaiseSimulation, type RaiseSimulationResult } from '../../core/laborCalculators';
 
 export default function RaiseSimulatorTab() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [currentSalary, setCurrentSalary] = useState<string>(() => settings?.daily_wage ? (settings.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '');
   const [raiseType, setRaiseType] = useState<'percent' | 'flat'>('percent');
   const [raiseValue, setRaiseValue] = useState<string>('');
 
-  const [result, setResult] = useState<any>(null);
-
-
+  const [result, setResult] = useState<RaiseSimulationResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleCalculate = () => {
@@ -31,25 +30,7 @@ export default function RaiseSimulatorTab() {
       return;
     }
 
-    let newSalary = 0;
-    let raiseAmount = 0;
-
-    if (raiseType === 'percent') {
-      raiseAmount = base * (value / 100);
-      newSalary = base + raiseAmount;
-    } else {
-      raiseAmount = value;
-      newSalary = base + raiseAmount;
-    }
-
-    const effectivePercent = ((raiseAmount / base) * 100).toFixed(1);
-
-    setResult({
-      base: base.toFixed(2),
-      newSalary: newSalary.toFixed(2),
-      raiseAmount: raiseAmount.toFixed(2),
-      effectivePercent
-    });
+    setResult(calculateRaiseSimulation({ currentSalary: base, raiseType, raiseValue: value }));
   };
 
   return (

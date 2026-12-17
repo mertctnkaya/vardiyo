@@ -1,4 +1,5 @@
 import type { NotificationPreferences } from "./user";
+import type { YevmiyePaymentConfig } from "./yevmiye";
 
 export interface ShiftSystemSectionProps {
   workType: string;
@@ -39,6 +40,8 @@ export interface YevmiyeSectionProps {
   setPaymentFrequency: (val: string) => void;
   paymentDayOfWeek: string;
   setPaymentDayOfWeek: (val: string) => void;
+  yevmiyePaymentConfig: YevmiyePaymentConfig;
+  setYevmiyePaymentConfig: (val: YevmiyePaymentConfig) => void;
 }
 
 export interface NotificationSectionProps {

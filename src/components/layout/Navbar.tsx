@@ -5,7 +5,7 @@ import type { NavbarProps } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 
 export default function Navbar({ user, isFounder, onLogout }: NavbarProps) {
-  const { unreadTicketCount } = useAppStore();
+  const unreadTicketCount = useAppStore((s) => s.unreadTicketCount);
   const location = useLocation();
   const isLanding = location.pathname === '/';
 

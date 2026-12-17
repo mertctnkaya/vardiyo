@@ -47,7 +47,18 @@ export default function PayrollTab() {
     const firstDayStr = `${year}-${String(month + 1).padStart(2, '0')}-01`;
     const lastDayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
 
-    // 1. Cari ayın logları
+    // 1. Cari ayın logları (Yevmiye çapraz dönemleri için önceki 31 günü de dahil et)
+    if (settings?.work_type === 'yevmiye') {
+      const lookbackDate = new Date(year, month, -31);
+      const lookbackStr = `${lookbackDate.getFullYear()}-${String(lookbackDate.getMonth() + 1).padStart(2, '0')}-${String(lookbackDate.getDate()).padStart(2, '0')}`;
+      const rangeLogs = await fetchWorkLogsRange(user.id, lookbackStr, lastDayStr);
+      const todayStr = new Date().toISOString().split('T')[0];
+      const filteredLogs = rangeLogs.filter((l) => l.log_date && l.log_date <= todayStr);
+      setFetchedLogs(filteredLogs);
+      setIsLoadingPayroll(false);
+      return;
+    }
+
     const logsMap = await fetchMonthWorkLogs(user.id, firstDayStr, lastDayStr);
     const todayStr = new Date().toISOString().split('T')[0];
     const filteredLogs = logsMap ? Object.values(logsMap).filter((l: any) => l.log_date <= todayStr) : [];

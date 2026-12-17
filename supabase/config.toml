@@ -1,7 +1,7 @@
 
 [functions.send-push]
 enabled = true
-verify_jwt = false
+verify_jwt = true
 import_map = "./functions/send-push/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
@@ -23,7 +23,7 @@ entrypoint = "./functions/daily-worker/index.ts"
 
 [functions.admin-broadcast]
 enabled = true
-verify_jwt = false
+verify_jwt = true
 import_map = "./functions/admin-broadcast/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx

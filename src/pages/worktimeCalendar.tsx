@@ -1,7 +1,7 @@
 import type { DayDetail } from '../types';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, isPremiumUser } from '../store/useAppStore';
 import { useCalendarLogic } from '../hooks/useCalendarLogic';
 import { getLocalDateString } from '../utils/dateUtils';
 import { fetchMonthWorkLogs, updateUserSettings, saveWorkLogBatch, clearMonthWorkLogs, fetchUserSettings, toggleMonthFreeze, deleteUserWorkLog } from '../services/dbService';
@@ -18,13 +18,16 @@ import CalendarStats from '../components/calendar/CalendarStats';
 import DayActionModal from '../components/calendar/DayActionModal';
 import CalendarPause from '../components/calendar/CalendarPause';
 import { DAYS_OF_WEEK } from '../constants/calendar';
-import { TURKISH_HOLIDAYS_2026 } from '../constants/holidays';
+import { isTurkishHoliday } from '../constants/holidays';
 
 export default function WorktimeCalendar() {
   usePageTitle('Mesai Takvimim');
 
-  const { user, settings, setSettings } = useAppStore();
-  const { addToast } = useToastStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const setSettings = useAppStore((s) => s.setSettings);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
+  const addToast = useToastStore((s) => s.addToast);
 
   const {
     baseDate,
@@ -42,27 +45,41 @@ export default function WorktimeCalendar() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DayDetail | null>(null);
 
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+  const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
+  const [touchEnd, setTouchEnd] = useState<{ x: number; y: number } | null>(null);
   const minSwipeDistance = 50;
 
   const onTouchStart = (e: React.TouchEvent) => {
+    const touch = e.targetTouches[0];
+    // Sol kenardan (≤ 32px) başlayan hareketi drawer'a bırak
+    if (touch.clientX <= 32) {
+      setTouchStart(null);
+      setTouchEnd(null);
+      return;
+    }
     setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
+    setTouchStart({ x: touch.clientX, y: touch.clientY });
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
+    if (!touchStart) return;
+    const touch = e.targetTouches[0];
+    setTouchEnd({ x: touch.clientX, y: touch.clientY });
   };
 
   const onTouchEndEvent = () => {
     if (!touchStart || !touchEnd) return;
-    const distance = touchStart - touchEnd;
-    if (distance > minSwipeDistance) {
-      handleNextMonth();
-    } else if (distance < -minSwipeDistance) {
-      handlePrevMonth();
+    const dx = touchStart.x - touchEnd.x;
+    const dy = touchStart.y - touchEnd.y;
+    if (Math.abs(dx) > minSwipeDistance && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx > 0) {
+        handleNextMonth();
+      } else {
+        handlePrevMonth();
+      }
     }
+    setTouchStart(null);
+    setTouchEnd(null);
   };
 
   const [workLogs, setWorkLogs] = useState<Record<string, any>>({});
@@ -71,7 +88,7 @@ export default function WorktimeCalendar() {
   const [isCalendarPaused, setIsCalendarPaused] = useState(false);
   const [pausedDates, setPausedDates] = useState<{ start: string; end: string | null } | null>(null);
 
-  const isPremiumOrAdmin = settings?.role === 'admin' || (settings?.premium_until && new Date(settings.premium_until) > new Date());
+  const isPremiumOrAdmin = isPremiumUser(settings, isRevenueCatPro);
   const hasAccessToFreeze = !IS_PAYWALL_ACTIVE || isPremiumOrAdmin;
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -178,7 +195,7 @@ export default function WorktimeCalendar() {
       const shift = getShiftForDate(item.date, workLogs);
       const isPast = item.date < actualToday;
       const isToday = item.date.toDateString() === actualToday.toDateString();
-      const isHoliday = !!TURKISH_HOLIDAYS_2026[dateKey];
+      const isHoliday = isTurkishHoliday(dateKey);
       const dayOfWeek = item.date.getDay();
 
       if (log && log.status !== 'unlogged_normal' && log.status !== 'off_day' && log.note !== 'SYSTEM_AUTO_OFF' && log.note !== 'SYSTEM_AUTO_NORMAL') {
@@ -188,10 +205,13 @@ export default function WorktimeCalendar() {
           const h = Number(log.hours) || 0;
           overtimeHours += h; 
 
-          // Dinamik Çarpan Mantığı
-          if (sortedRestDays.length === 2 && dayOfWeek === sortedRestDays[0]) {
+          // Dinamik Çarpan Mantığı (1, 2 veya 3+ tatil günü desteği)
+          const lastIdx = sortedRestDays.length - 1;
+          if (sortedRestDays.length >= 2 && dayOfWeek === sortedRestDays[lastIdx]) {
+            secondOffDayOvertimeHours += h;
+          } else if (sortedRestDays.length >= 2 && sortedRestDays.includes(dayOfWeek)) {
             firstOffDayOvertimeHours += h;
-          } else if ((sortedRestDays.length === 2 && dayOfWeek === sortedRestDays[1]) || (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0])) {
+          } else if (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0]) {
             secondOffDayOvertimeHours += h;
           } else {
             weekdayOvertimeHours += h;
@@ -308,12 +328,12 @@ export default function WorktimeCalendar() {
   const handleSaveAnnualLeave = async (start: string, end: string) => {
     if (!user) return;
     const datesToInsert = [];
-    let currentDate = new Date(`${start}T00:00:00`);
+    const currentDate = new Date(`${start}T00:00:00`);
     const finalDate = new Date(`${end}T00:00:00`);
 
     while (currentDate <= finalDate) {
       const dateStr = getLocalDateString(currentDate);
-      const isPublicHoliday = !!TURKISH_HOLIDAYS_2026[dateStr];
+      const isPublicHoliday = isTurkishHoliday(dateStr);
       const shift = getShiftForDate(currentDate);
 
       // Sadece çalışılması gereken normal günlere yıllık izin yazılır

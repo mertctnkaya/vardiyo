@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Vardiyo</string>
     <string name="title_activity_main">Vardiyo</string>
-    <string name="package_name">com.vardiyo.client</string>
-    <string name="custom_url_scheme">com.vardiyo.client</string>
+    <string name="package_name">com.mertcancetinkaya.vardiyo</string>
+    <string name="custom_url_scheme">com.mertcancetinkaya.vardiyo</string>
 </resources>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { useAppStore } from '../store/useAppStore';
 
 const SHIFTS = [
@@ -9,7 +9,7 @@ const SHIFTS = [
 ];
 
 export function useShiftCalculator() {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   const [targetDate, setTargetDate] = useState<Date>(new Date());
 
   const epochDate = useMemo(() => {
@@ -25,7 +25,7 @@ export function useShiftCalculator() {
     return Math.floor((d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24));
   };
 
-  const getShiftForDate = (date: Date, workLogsMap?: Record<string, any>) => {
+  const getShiftForDate = useCallback((date: Date, workLogsMap?: Record<string, any>) => {
     const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     
     // Eğer logun üzerinde önceden basılmış bir damga varsa (manuel veya ayı kapat ile) her zaman koru.
@@ -63,7 +63,7 @@ export function useShiftCalculator() {
     }
 
     // HAFTALIK SABİT DÖNGÜLÜ VARDİYALAR İÇİN (Klasik 3'lü, Sabit, Yevmiye vb.)
-    let isOffDay = false;
+    let isOffDay: boolean;
     if (settings?.rest_days) {
       isOffDay = settings.rest_days.includes(dayOfWeek);
     } else {
@@ -127,11 +127,11 @@ export function useShiftCalculator() {
 
     shift.note = ''; // Uyarılar sadece isOffDay (izin gününde) verilir
     return { ...shift, isOffDay: false, isNight: shift.id === 1 };
-  };
+  }, [settings, epochDate]);
 
   const currentShift = useMemo(() => {
     return getShiftForDate(targetDate);
-  }, [targetDate, epochDate, settings]);
+  }, [targetDate, getShiftForDate]);
 
   const scheduleList = useMemo(() => {
     const list = [];
@@ -153,7 +153,7 @@ export function useShiftCalculator() {
       list.push({ weekStart, weekEnd, shift: s });
     }
     return list;
-  }, [targetDate, epochDate, settings]);
+  }, [targetDate, getShiftForDate]);
 
   return { targetDate, setTargetDate, currentShift, scheduleList, getShiftForDate };
 }

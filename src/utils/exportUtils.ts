@@ -76,6 +76,12 @@ export const downloadDataAsJSON = (fileName: string, data: Record<string, any>) 
   exportFile(fileName, jsonContent, 'application/json');
 };
 
+const sanitizeCsvField = (value: string | number): string => {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
 export const downloadCalendarAsCSV = (
   fileName: string, 
   calendarDays: any[], 
@@ -109,7 +115,7 @@ export const downloadCalendarAsCSV = (
     }
 
     const hours = log?.hours ? log.hours : '';
-    csvContent += `${dateStr},${shift.name},${statusStr},${hours}\n`;
+    csvContent += `${sanitizeCsvField(dateStr)},${sanitizeCsvField(shift.name)},${sanitizeCsvField(statusStr)},${sanitizeCsvField(hours)}\n`;
   });
 
   exportFile(fileName, csvContent, 'text/csv;charset=utf-8;');

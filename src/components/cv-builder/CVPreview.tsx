@@ -10,18 +10,21 @@ import CoverLetterPdf from './CoverLetterPdf';
 import { FileDown, Building2, Wrench, CheckCircle2, Trash2, Mail } from 'lucide-react';
 import PremiumPaywallModal from '../shared/PremiumPaywallModal';
 import { IS_PAYWALL_ACTIVE, isFeaturePremium } from '../../config/premiumFeatures';
+import { exportFile } from '../../utils/exportUtils';
 
 type PdfFormat = 'kurumsal' | 'atolye' | 'onyazi';
 
 export default function CVPreview() {
-  const { user, settings } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const settings = useAppStore((s) => s.settings);
+  const isRevenueCatPro = useAppStore((s) => s.isRevenueCatPro);
   const { formData, resetForm, savedCvId, setSavedCvId } = useCVStore();
-  const { addToast } = useToastStore();
+  const addToast = useToastStore((s) => s.addToast);
   const [downloading, setDownloading] = useState<PdfFormat | null>(null);
   const [downloaded, setDownloaded] = useState<PdfFormat[]>([]);
   const hasSavedRef = useRef(false);
 
-  const isPro = isPremiumUser(settings);
+  const isPro = isPremiumUser(settings, isRevenueCatPro);
   // Optional: const isCvPremium = IS_PAYWALL_ACTIVE && isFeaturePremium('CV_UNLIMITED');
 
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
@@ -32,13 +35,13 @@ export default function CVPreview() {
       hasSavedRef.current = true;
 
       try {
-        const { photo, ...formDataWithoutPhoto } = formData;
+        const { photo: _photo, ...formDataWithoutPhoto } = formData;
 
         if (savedCvId) {
           const { error } = await supabase.from('user_cvs').update({
             job_title: formData.jobTitleName || 'İsimsiz CV',
             form_data: formDataWithoutPhoto,
-          }).eq('id', savedCvId);
+          }).eq('id', savedCvId).eq('user_id', user.id);
           if (error) throw error;
         } else {
           const { data, error } = await supabase.from('user_cvs').insert({
@@ -69,24 +72,17 @@ export default function CVPreview() {
           : <CoverLetterPdf data={formData} />;
 
       const blob = await pdf(doc).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-
       const safeName = `${formData.firstName}_${formData.lastName}`.replace(/\s+/g, '_');
       const suffix = format === 'kurumsal' ? 'Kurumsal_ATS' : format === 'atolye' ? 'Atolye_Gorsel' : 'On_Yazi';
-      link.href = url;
-      link.download = `CV_${safeName}_${suffix}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      await exportFile(`CV_${safeName}_${suffix}.pdf`, blob, 'application/pdf');
 
       if (!downloaded.includes(format)) {
         setDownloaded(prev => [...prev, format]);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('PDF oluşturma hatası:', err);
-      addToast(`Hata: ${err.message || 'PDF oluşturulurken font hatası veya başka bir sorun oluştu.'}`, 'error');
+      const msg = err instanceof Error ? err.message : 'PDF oluşturulurken font hatası veya başka bir sorun oluştu.';
+      addToast(`Hata: ${msg}`, 'error');
     } finally {
       setDownloading(null);
     }

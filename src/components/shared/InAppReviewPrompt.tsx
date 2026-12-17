@@ -1,17 +1,17 @@
 import { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { AppUpdate } from '@capawesome/capacitor-app-update';
+import { isNative } from '../../utils/isNative';
 import { triggerHaptic } from '../../utils/haptics';
 
 export default function InAppReviewPrompt() {
   const [isVisible, setIsVisible] = useState(false);
+  const isIOS = isNative() && Capacitor.getPlatform() === 'ios';
 
   useEffect(() => {
-    // Check if we should show it
     const hasSeenPrompt = localStorage.getItem('hasSeenReviewPrompt');
     if (hasSeenPrompt) return;
 
-    // Show after 10 seconds of app usage (temp logic) or wait for a specific trigger
-    // Better logic: show it specifically when the user calculates payroll or visits calculations.
-    // For now, we listen to a custom event
     const handleTrigger = () => {
       const alreadySeen = localStorage.getItem('hasSeenReviewPrompt');
       if (!alreadySeen) {
@@ -31,12 +31,19 @@ export default function InAppReviewPrompt() {
     localStorage.setItem('hasSeenReviewPrompt', 'true');
   };
 
-  const handleReview = () => {
+  const handleReview = async () => {
     triggerHaptic('success');
     setIsVisible(false);
     localStorage.setItem('hasSeenReviewPrompt', 'true');
-    // Open exact Play Store link
-    window.open('https://play.google.com/store/apps/details?id=com.mertcancetinkaya.vardiyo', '_blank');
+    if (isIOS) {
+      try {
+        await AppUpdate.openAppStore();
+      } catch {
+        // Store sheet unavailable in simulator/dev
+      }
+    } else {
+      window.open('https://play.google.com/store/apps/details?id=com.mertcancetinkaya.vardiyo', '_blank');
+    }
   };
 
   return (
@@ -54,15 +61,17 @@ export default function InAppReviewPrompt() {
           </div>
           <h3 className="text-xl font-bold text-white mb-2">Uygulamamızı Beğendiniz mi?</h3>
           <p className="text-indigo-100/80 text-sm mb-6 leading-relaxed">
-            Vardiyo ile emeğinizin karşılığını hesaplamak artık çok daha kolay. Bize destek olmak için Play Store'da 5 yıldız verebilirsiniz!
+            {isIOS
+              ? "Vardiyo ile emeğinizin karşılığını hesaplamak artık çok daha kolay. Bize destek olmak için App Store'da 5 yıldız verebilirsiniz!"
+              : "Vardiyo ile emeğinizin karşılığını hesaplamak artık çok daha kolay. Bize destek olmak için Play Store'da 5 yıldız verebilirsiniz!"}
           </p>
         </div>
 
         <div className="flex w-full gap-3">
-          <button onClick={handleDismiss} className="btn flex-1 p-3 btn-ghost text-indigo-200 hover:bg-white/10 hover:text-white rounded-xl">
+          <button onClick={handleDismiss} className="btn flex-1 px-4 btn-ghost text-indigo-200 hover:bg-white/10 hover:text-white rounded-xl">
             Sonra
           </button>
-          <button onClick={handleReview} className="btn flex-1 p-3 bg-white text-indigo-900 hover:bg-indigo-50 border-none shadow-lg rounded-xl font-bold">
+          <button onClick={handleReview} className="btn flex-1 px-4 bg-white text-indigo-900 hover:bg-indigo-50 border-none shadow-lg rounded-xl font-bold">
             Puan Ver ⭐️
           </button>
         </div>

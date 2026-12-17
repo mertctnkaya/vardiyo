@@ -1,14 +1,21 @@
 import { TAX_CONSTANTS } from '../constants/taxRates';
-import { calculateProgressiveIncomeTax } from './taxEngine';
+import type { UserSettings, WorkLog } from '../types';
+import {
+  calculateProgressiveIncomeTax,
+  calculateSgkDeductions,
+  type TaxBracketBreakdownItem,
+} from './taxEngine';
 
-export const calculateNightHours = (startTimeStr: string, durationHours: number) => {
+export const calculateNightHours = (startTimeStr: string, durationHours: number): number => {
   if (!startTimeStr || durationHours <= 0) return 0;
   const [h, m] = startTimeStr.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+
   let nightMins = 0;
-  let currentMin = h * 60 + m;
+  const currentMin = h * 60 + m;
 
   for (let i = 0; i < durationHours * 60; i++) {
-    let minOfDay = (currentMin + i) % (24 * 60);
+    const minOfDay = (currentMin + i) % (24 * 60);
     if (minOfDay >= 1320 || minOfDay < 360) {
       nightMins++;
     }
@@ -17,12 +24,13 @@ export const calculateNightHours = (startTimeStr: string, durationHours: number)
 };
 
 export const generatePayrollData = (
-  settings: any,
-  fetchedLogs: any[],
+  settings: Partial<UserSettings> | null | undefined,
+  fetchedLogs: Array<Partial<WorkLog>>,
   payrollDate: Date,
   besDeduction: string,
   otherDeductions: string,
-  cumulativeTaxBaseBeforeMonth: number = 0
+  cumulativeTaxBaseBeforeMonth: number = 0,
+  referenceDate: Date = new Date()
 ) => {
   const defaultData = {
     baseGrossInfo: { daily: 0, hourly: 0 },
@@ -34,13 +42,26 @@ export const generatePayrollData = (
     netKesintiler: { bes: 0, other: 0, total: 0 },
     hesabaYatanNet: 0,
     calculatedNightHours: 0,
-    stats: { payrollDays: 0, activeDays: 0, passedDays: 0, absentDays: 0, lateHours: 0, overtimeHours: 0, holidayWorkDays: 0, annualLeaveDays: 0 },
+    stats: {
+      payrollDays: 0,
+      activeDays: 0,
+      passedDays: 0,
+      absentDays: 0,
+      lateHours: 0,
+      overtimeHours: 0,
+      weekdayOvertimeHours: 0,
+      firstOffDayOvertimeHours: 0,
+      secondOffDayOvertimeHours: 0,
+      holidayWorkDays: 0,
+      annualLeaveDays: 0,
+    },
     taxBase: 0,
     cumulativeTaxBase: 0,
     previousCumulativeBase: 0,
     taxBracketLabel: '%15',
     isBracketCrossed: false,
-    bracketBreakdown: [] as any[]
+    isSgkCapped: false,
+    bracketBreakdown: [] as TaxBracketBreakdownItem[],
   };
 
   if (!settings) return defaultData;
@@ -49,41 +70,72 @@ export const generatePayrollData = (
   const month = payrollDate.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-  const logsMap: Record<string, any> = {};
-  fetchedLogs.forEach(log => logsMap[log.log_date] = log);
+  const logsMap: Record<string, Partial<WorkLog>> = {};
+  fetchedLogs.forEach(log => {
+    if (log.log_date) logsMap[log.log_date] = log;
+  });
 
-  const dailyGross = Number(settings.daily_wage) || 0;
-  const baseWorkHours = Number(settings.base_work_hours) || 7.5;
+  const dailyGross = Math.max(0, Number(settings.daily_wage) || 0);
+  const rawBaseHours = Number(settings.base_work_hours);
+  const baseWorkHours = Number.isFinite(rawBaseHours) && rawBaseHours > 0 ? rawBaseHours : 7.5;
   const hourlyGross = dailyGross / baseWorkHours;
 
-  const nightBonusPercent = Number(settings.night_bonus_percent) || 0;
+  const nightBonusPercent = Math.max(0, Number(settings.night_bonus_percent) || 0);
   const hourlyNightBonus = hourlyGross * (nightBonusPercent / 100);
   const holidayMultiplier = Number(settings.holiday_multiplier) || 2;
 
-  const empDateStr = settings.employment_start_date || '2026-06-09';
-  const [eYear, eMonth, eDay] = empDateStr.split('-').map(Number);
-  const employmentStart = new Date(eYear, eMonth - 1, eDay);
+  let employmentStart: Date | null = null;
+  if (settings.employment_start_date) {
+    const [eYear, eMonth, eDay] = settings.employment_start_date.split('-').map(Number);
+    if (eYear && eMonth && eDay) {
+      employmentStart = new Date(eYear, eMonth - 1, eDay);
+    }
+  }
 
-  const epDateStr = settings.shift_epoch_date || '2026-07-06';
-  const [epYear, epMonth, epDay] = epDateStr.split('-').map(Number);
-  const epochDate = new Date(epYear, epMonth - 1, epDay);
+  let epochDate: Date;
+  if (settings.shift_epoch_date) {
+    const [epYear, epMonth, epDay] = settings.shift_epoch_date.split('-').map(Number);
+    epochDate = new Date(epYear, epMonth - 1, epDay);
+  } else {
+    // Varsayılan referans Pazartesi: yılın ilk Pazartesi günü
+    const jan1 = new Date(year, 0, 1);
+    const jan1Day = jan1.getDay();
+    const offsetToMon = jan1Day === 1 ? 0 : jan1Day === 0 ? 1 : 8 - jan1Day;
+    epochDate = new Date(year, 0, 1 + offsetToMon);
+  }
+  epochDate.setHours(0, 0, 0, 0);
 
   const workType = settings.work_type || '3-shift';
   const shiftStartTime = settings.shift_start_time || '08:00';
   const MS_PER_WEEK = 1000 * 60 * 60 * 24 * 7;
 
-  let stats = { payrollDays: 30, activeDays: 0, passedDays: 0, absentDays: 0, lateHours: 0, overtimeHours: 0, weekdayOvertimeHours: 0, firstOffDayOvertimeHours: 0, secondOffDayOvertimeHours: 0, holidayWorkDays: 0, annualLeaveDays: 0 };
+  const stats = {
+    payrollDays: 30,
+    activeDays: 0,
+    passedDays: 0,
+    absentDays: 0,
+    lateHours: 0,
+    overtimeHours: 0,
+    weekdayOvertimeHours: 0,
+    firstOffDayOvertimeHours: 0,
+    secondOffDayOvertimeHours: 0,
+    holidayWorkDays: 0,
+    annualLeaveDays: 0,
+  };
   let calculatedNightHours = 0;
 
-  const actualToday = new Date();
+  const actualToday = new Date(referenceDate);
   actualToday.setHours(0, 0, 0, 0);
 
-  const restDays = settings.rest_days || [0];
+  const restDays = Array.isArray(settings.rest_days) && settings.rest_days.length > 0
+    ? settings.rest_days.map(Number)
+    : [0];
   const sortedRestDays = [...restDays].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
+  const lastRestIdx = sortedRestDays.length - 1;
 
   for (let i = 1; i <= daysInMonth; i++) {
     const currentDate = new Date(year, month, i);
-    if (currentDate < employmentStart) continue;
+    if (employmentStart && currentDate < employmentStart) continue;
 
     stats.activeDays++;
     if (currentDate <= actualToday) stats.passedDays++;
@@ -95,9 +147,11 @@ export const generatePayrollData = (
     let isFirstOffDay = false;
     let isSecondOffDay = false;
 
-    if (sortedRestDays.length === 2 && dayOfWeek === sortedRestDays[0]) {
+    if (sortedRestDays.length >= 2 && dayOfWeek === sortedRestDays[lastRestIdx]) {
+      isSecondOffDay = true;
+    } else if (sortedRestDays.length >= 2 && sortedRestDays.includes(dayOfWeek)) {
       isFirstOffDay = true;
-    } else if ((sortedRestDays.length === 2 && dayOfWeek === sortedRestDays[1]) || (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0])) {
+    } else if (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0]) {
       isSecondOffDay = true;
     }
     const isOffDay = isFirstOffDay || isSecondOffDay;
@@ -107,10 +161,10 @@ export const generatePayrollData = (
     monday.setDate(currentDate.getDate() + diffToMonday);
     monday.setHours(0, 0, 0, 0);
     const diffMs = monday.getTime() - epochDate.getTime();
-    const deltaWeeks = Math.floor(diffMs / MS_PER_WEEK);
+    const deltaWeeks = Math.round(diffMs / MS_PER_WEEK);
 
     let currentShiftStart = shiftStartTime;
-    let shiftPhysicalDuration = workType === '3-shift' ? 8 : (Number(settings.shift_duration) || 12);
+    const shiftPhysicalDuration = workType === '3-shift' ? 8 : (Number(settings.shift_duration) || 12);
 
     if (workType === '3-shift') {
       const shiftIndex = ((deltaWeeks % 3) + 3) % 3;
@@ -123,38 +177,60 @@ export const generatePayrollData = (
       if (shiftIndex === 1) currentShiftStart = `${String((sh + 12) % 24).padStart(2, '0')}:${String(sm).padStart(2, '0')}`;
     }
 
-    const processNightHours = () => { calculatedNightHours += calculateNightHours(currentShiftStart, shiftPhysicalDuration); };
+    const processNightHours = () => {
+      calculatedNightHours += calculateNightHours(currentShiftStart, shiftPhysicalDuration);
+    };
 
     if (log) {
-      if (log.status === 'absent') stats.absentDays++;
-      else if (log.status === 'late' || log.status === 'partial_leave') { stats.lateHours += (Number(log.hours) || 0); if (!isOffDay) processNightHours(); }
-      else if (log.status === 'overtime') { 
+      if (log.status === 'absent') {
+        stats.absentDays++;
+      } else if (log.status === 'late' || log.status === 'partial_leave') {
+        stats.lateHours += Number(log.hours) || 0;
+        if (!isOffDay) processNightHours();
+      } else if (log.status === 'overtime') {
         const h = Number(log.hours) || 0;
-        stats.overtimeHours += h; 
+        stats.overtimeHours += h;
         if (isFirstOffDay) stats.firstOffDayOvertimeHours += h;
         else if (isSecondOffDay) stats.secondOffDayOvertimeHours += h;
         else stats.weekdayOvertimeHours += h;
-        
-        if (!isOffDay) processNightHours(); 
+
+        if (!isOffDay) processNightHours();
+      } else if (log.status === 'holiday_work') {
+        stats.holidayWorkDays++;
+        if (!isOffDay) processNightHours();
+      } else if (log.status === 'annual_leave') {
+        stats.annualLeaveDays++;
+      } else if (log.status === 'normal') {
+        if (!isOffDay) processNightHours();
       }
-      else if (log.status === 'holiday_work') { stats.holidayWorkDays++; if (!isOffDay) processNightHours(); }
-      else if (log.status === 'annual_leave') stats.annualLeaveDays++;
-      else if (log.status === 'normal' || log.status === 'leave') { if (!isOffDay) processNightHours(); }
     } else {
-      if (currentDate <= actualToday) { if (!isOffDay) processNightHours(); }
+      if (currentDate <= actualToday && !isOffDay) {
+        processNightHours();
+      }
     }
   }
 
-  const isPastMonth = (year < actualToday.getFullYear()) || (year === actualToday.getFullYear() && month < actualToday.getMonth());
-  const basePayrollDays = isPastMonth ? Math.min(30, stats.activeDays) : Math.min(30, stats.passedDays);
+  const isPastMonth =
+    year < actualToday.getFullYear() ||
+    (year === actualToday.getFullYear() && month < actualToday.getMonth());
+
+  let basePayrollDays: number;
+  if (isPastMonth) {
+    basePayrollDays = stats.activeDays === daysInMonth ? 30 : Math.min(30, stats.activeDays);
+  } else if (stats.passedDays === daysInMonth && stats.activeDays === daysInMonth) {
+    basePayrollDays = 30;
+  } else {
+    basePayrollDays = Math.min(30, stats.passedDays);
+  }
 
   const satMult = Number(settings.saturday_multiplier) || 1.5;
   const sunMult = Number(settings.weekend_multiplier) || 2.0;
 
   const baseGrossPay = basePayrollDays * dailyGross;
-  const overtimeGrossPay = (stats.weekdayOvertimeHours * hourlyGross * 1.5) +
-                           (stats.firstOffDayOvertimeHours * hourlyGross * satMult) +
-                           (stats.secondOffDayOvertimeHours * hourlyGross * sunMult);
+  const overtimeGrossPay =
+    stats.weekdayOvertimeHours * hourlyGross * 1.5 +
+    stats.firstOffDayOvertimeHours * hourlyGross * satMult +
+    stats.secondOffDayOvertimeHours * hourlyGross * sunMult;
   const holidayWorkGrossPay = stats.holidayWorkDays * dailyGross * holidayMultiplier;
   const nightBonusGrossPay = calculatedNightHours * hourlyNightBonus;
 
@@ -162,36 +238,52 @@ export const generatePayrollData = (
   const absentDeductionGross = stats.absentDays * dailyGross;
   const lateDeductionGross = stats.lateHours * hourlyGross;
   const totalGrossKesinti = absentDeductionGross + lateDeductionGross;
-  const newGrossMatrah = totalGrossHakedis - totalGrossKesinti;
+  const newGrossMatrah = Math.max(0, totalGrossHakedis - totalGrossKesinti);
 
-  const sgkCut = newGrossMatrah * TAX_CONSTANTS.SGK_RATE;
-  const unempCut = newGrossMatrah * TAX_CONSTANTS.UNEMPLOYMENT_RATE;
+  const sgkResult = calculateSgkDeductions(newGrossMatrah);
+  const sgkCut = sgkResult.sgk;
+  const unempCut = sgkResult.unemployment;
   const taxBase = Math.max(0, newGrossMatrah - sgkCut - unempCut);
 
   // Dinamik Kümülatif Vergi Matrahı ve Dilim Geçiş Motoru
   const taxCalcResult = calculateProgressiveIncomeTax({
     previousCumulativeBase: cumulativeTaxBaseBeforeMonth,
     currentMonthBase: taxBase,
-    monthIndex: month
+    monthIndex: month,
   });
 
   const incomeTaxFinal = taxCalcResult.taxFinal;
   const stampTaxRaw = newGrossMatrah * TAX_CONSTANTS.STAMP_TAX_RATE;
-  const stampTaxFinal = Math.max(0, stampTaxRaw - TAX_CONSTANTS.MIN_WAGE_DV_EXEMPTION);
+  const stampTaxFinal = newGrossMatrah > 0
+    ? Math.max(0, stampTaxRaw - TAX_CONSTANTS.MIN_WAGE_DV_EXEMPTION)
+    : 0;
 
   const totalYasalKesinti = sgkCut + unempCut + incomeTaxFinal + stampTaxFinal;
-  const netMaaş = newGrossMatrah - totalYasalKesinti;
+  const netMaaş = Math.max(0, newGrossMatrah - totalYasalKesinti);
 
-  const bes = Number(besDeduction) || 0;
-  const others = Number(otherDeductions) || 0;
-  const hesabaYatanNet = netMaaş - bes - others;
+  const bes = Math.max(0, Number(besDeduction) || 0);
+  const others = Math.max(0, Number(otherDeductions) || 0);
+  const hesabaYatanNet = Math.max(0, netMaaş - bes - others);
 
   return {
     baseGrossInfo: { daily: dailyGross, hourly: hourlyGross },
-    incomes: { baseMonth: baseGrossPay, overtime: overtimeGrossPay, nightBonus: nightBonusGrossPay, holidayWork: holidayWorkGrossPay, totalGrossHakedis, extra: 0 },
+    incomes: {
+      baseMonth: baseGrossPay,
+      overtime: overtimeGrossPay,
+      nightBonus: nightBonusGrossPay,
+      holidayWork: holidayWorkGrossPay,
+      totalGrossHakedis,
+      extra: 0,
+    },
     deductionsGross: { absent: absentDeductionGross, late: lateDeductionGross, totalGrossKesinti },
     newGrossMatrah,
-    taxes: { sgk: sgkCut, unemployment: unempCut, incomeTax: incomeTaxFinal, stampTax: stampTaxFinal, totalYasalKesinti },
+    taxes: {
+      sgk: sgkCut,
+      unemployment: unempCut,
+      incomeTax: incomeTaxFinal,
+      stampTax: stampTaxFinal,
+      totalYasalKesinti,
+    },
     netMaaş,
     netKesintiler: { bes, other: others, total: bes + others },
     hesabaYatanNet,
@@ -202,6 +294,7 @@ export const generatePayrollData = (
     previousCumulativeBase: taxCalcResult.previousCumulativeBase,
     taxBracketLabel: taxCalcResult.activeBracketLabel,
     isBracketCrossed: taxCalcResult.isBracketCrossed,
-    bracketBreakdown: taxCalcResult.breakdown
+    isSgkCapped: sgkResult.isCapped,
+    bracketBreakdown: taxCalcResult.breakdown,
   };
 };
