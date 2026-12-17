@@ -67,6 +67,7 @@ export interface CalendarStatsProps {
     lateDetails?: { date: Date; hours: number }[];
   };
   baseDate: Date;
+  isYevmiye?: boolean;
 }
 
 export interface DayActionModalProps {

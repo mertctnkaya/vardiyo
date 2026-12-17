@@ -52,8 +52,7 @@ export default function PayrollTab() {
       const lookbackDate = new Date(year, month, -31);
       const lookbackStr = `${lookbackDate.getFullYear()}-${String(lookbackDate.getMonth() + 1).padStart(2, '0')}-${String(lookbackDate.getDate()).padStart(2, '0')}`;
       const rangeLogs = await fetchWorkLogsRange(user.id, lookbackStr, lastDayStr);
-      const todayStr = new Date().toISOString().split('T')[0];
-      const filteredLogs = rangeLogs.filter((l) => l.log_date && l.log_date <= todayStr);
+      const filteredLogs = rangeLogs.filter((l) => Boolean(l.log_date));
       setFetchedLogs(filteredLogs);
       setIsLoadingPayroll(false);
       return;
@@ -150,7 +149,15 @@ export default function PayrollTab() {
   };
 
   return (
-    <div className="w-full space-y-6 animate-fade-in style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}">
+    <div className="w-full space-y-6 animate-fade-in" style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+      <div className="bg-[#16191d] rounded-xl border border-base-300 p-4 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-lg">
+        <button onClick={() => setPayrollDate(new Date(payrollDate.getFullYear(), payrollDate.getMonth() - 1, 1))} className="btn btn-sm btn-ghost hover:bg-base-200 w-full sm:w-auto">&laquo; Önceki Ay</button>
+        <h3 className="text-xl font-bold text-base-content text-center whitespace-nowrap">
+          {new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric' }).format(payrollDate)} {settings?.work_type === 'yevmiye' ? 'Yevmiye Özeti' : 'Bordrosu'}
+        </h3>
+        <button onClick={() => setPayrollDate(new Date(payrollDate.getFullYear(), payrollDate.getMonth() + 1, 1))} className="btn btn-sm btn-ghost hover:bg-base-200 w-full sm:w-auto">Sonraki Ay &raquo;</button>
+      </div>
+
       {settings?.work_type === 'yevmiye' ? (
         <YevmiyePayrollView settings={settings} fetchedLogs={fetchedLogs} payrollDate={payrollDate} />
       ) : (
@@ -162,12 +169,6 @@ export default function PayrollTab() {
             onPrintPDF={() => printCalcToPDF('Bordro')}
             onExportJSON={exportPayrollJSON}
           />
-
-          <div className="bg-[#16191d] rounded-xl border border-base-300 p-4 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-lg">
-            <button onClick={() => setPayrollDate(new Date(payrollDate.getFullYear(), payrollDate.getMonth() - 1, 1))} className="btn btn-sm btn-ghost hover:bg-base-200 w-full sm:w-auto">&laquo; Önceki Ay</button>
-            <h3 className="text-xl font-bold text-base-content text-center whitespace-nowrap">{new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric' }).format(payrollDate)} Bordrosu</h3>
-            <button onClick={() => setPayrollDate(new Date(payrollDate.getFullYear(), payrollDate.getMonth() + 1, 1))} className="btn btn-sm btn-ghost hover:bg-base-200 w-full sm:w-auto">Sonraki Ay &raquo;</button>
-          </div>
 
           <div className="bg-[#1e2329] p-5 rounded-xl border border-base-300 shadow-md grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -221,12 +222,12 @@ export default function PayrollTab() {
               {/* DİNAMİK KÜMÜLATİF VERGİ MATRAHI BİLGİLENDİRME PANELİ */}
               <div className="bg-[#1e2329] rounded-2xl border border-indigo-500/20 p-5 shadow-lg space-y-3">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="badge badge-lg bg-indigo-900/60 text-indigo-300 border border-indigo-500/40 font-bold px-3 py-4 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-900/60 text-indigo-300 border border-indigo-500/40 font-bold px-3.5 py-1.5 text-xs sm:text-sm whitespace-nowrap">
                       🎯 Aktif Dilim: {payrollData.taxBracketLabel || '%15'}
                     </span>
                     {payrollData.isBracketCrossed && (
-                      <span className="badge badge-warning text-xs font-bold gap-1 animate-pulse">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 px-3 py-1.5 text-xs font-bold whitespace-nowrap">
                         ⚠️ Dilim Geçişi
                       </span>
                     )}

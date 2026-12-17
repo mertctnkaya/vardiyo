@@ -47,8 +47,8 @@ export default function InAppReviewPrompt() {
   };
 
   return (
-    <div className="toast toast-bottom toast-center z-[9999] w-full px-4 sm:max-w-md pb-20 sm:pb-6">
-      <div className="alert bg-indigo-900/90 border border-indigo-500/50 shadow-2xl shadow-indigo-900/50 backdrop-blur-md rounded-2xl flex flex-col items-center p-6 animate-fade-in-up relative overflow-hidden">
+    <div className="fixed inset-x-0 bottom-0 z-[9999] flex justify-center px-4 pb-6 pointer-events-none">
+      <div className="w-full max-w-sm bg-indigo-950/95 border border-indigo-500/50 shadow-2xl shadow-indigo-900/60 backdrop-blur-md rounded-2xl flex flex-col items-center p-6 animate-fade-in-up relative overflow-hidden pointer-events-auto whitespace-normal">
 
         {/* Glow effect */}
         <div className="absolute -top-10 -right-10 w-32 h-32 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>

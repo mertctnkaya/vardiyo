@@ -1,7 +1,7 @@
 import type { CalendarStatsProps } from "../../types";
 import { useState } from "react";
 
-export default function CalendarStats({ monthlyStats, baseDate }: CalendarStatsProps) {
+export default function CalendarStats({ monthlyStats, baseDate, isYevmiye = false }: CalendarStatsProps) {
   const [activeModal, setActiveModal] = useState<'overtime' | 'late' | null>(null);
 
   const formatItemType = (item: any) => {
@@ -15,7 +15,7 @@ export default function CalendarStats({ monthlyStats, baseDate }: CalendarStatsP
 
   return (
     <>
-      {monthlyStats.isDangerAbsent && (
+      {!isYevmiye && monthlyStats.isDangerAbsent && (
         <div className="w-full max-w-4xl mt-6 bg-red-900/10 border-l-4 border-red-500 rounded-r-xl p-5 shadow-sm animate-fade-in flex gap-4 items-start">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-red-500 shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -37,6 +37,12 @@ export default function CalendarStats({ monthlyStats, baseDate }: CalendarStatsP
           {new Intl.DateTimeFormat('tr-TR', { month: 'long' }).format(baseDate)} Ayı Özet Raporu
         </h3>
 
+        {isYevmiye ? (
+          <div className="bg-[#1e2329] p-4 rounded-lg border border-base-300 text-center">
+            <p className="text-xs text-base-content/60 font-bold mb-1">Çalışılan Gün</p>
+            <p className="text-2xl font-black text-emerald-400">{monthlyStats.normal} Gün</p>
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="bg-[#1e2329] p-4 rounded-lg border border-base-300 text-center">
             <p className="text-xs text-base-content/60 font-bold mb-1">Normal Mesai</p>
@@ -91,6 +97,7 @@ export default function CalendarStats({ monthlyStats, baseDate }: CalendarStatsP
             <p className="text-xl font-bold text-red-400">{monthlyStats.absent} Gün</p>
           </div>
         </div>
+        )}
       </div>
 
       {activeModal && (

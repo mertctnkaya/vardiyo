@@ -576,6 +576,7 @@ export default function WorktimeCalendar() {
       <CalendarStats
         monthlyStats={monthlyStats}
         baseDate={baseDate}
+        isYevmiye={settings?.work_type === 'yevmiye'}
       />
 
       <ExportPanel

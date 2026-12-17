@@ -44,6 +44,9 @@ export function useShiftCalculator() {
     }
 
     const workType = settings?.work_type || '3-shift';
+    if (workType === 'yevmiye') {
+      return { id: -2, name: 'Boş / Çalışılmadı', note: 'Bugün çalıştıysanız tıklayıp işaretleyin.', isOffDay: false, isNight: false };
+    }
     const dayOfWeek = date.getDay(); // 0: Pazar, 1: Pzt...
     const diffDays = getDiffDays(date, epochDate);
 
@@ -75,8 +78,6 @@ export function useShiftCalculator() {
       isOffDay = isSunday;
       if (workType === 'fixed') {
         isOffDay = isSunday || (!isSaturdayWork && isSaturday);
-      } else if (workType === 'yevmiye') {
-        isOffDay = isSunday;
       }
     }
 
@@ -114,12 +115,8 @@ export function useShiftCalculator() {
         shiftIndex = ((diffWeeks % 3) + 3) % 3;
     } else if (workType === '2-shift') {
         shiftIndex = ((diffWeeks % 2) + 2) % 2;
-    } else if (workType === 'fixed' || workType === 'yevmiye') {
+    } else if (workType === 'fixed') {
         shiftIndex = 0;
-    }
-
-    if (workType === 'yevmiye') {
-        return { id: -2, name: 'Boş / Çalışılmadı', note: 'Bugün çalıştıysanız tıklayıp işaretleyin.', isOffDay: false, isNight: false };
     }
 
     const shift = { ...SHIFTS[shiftIndex] };

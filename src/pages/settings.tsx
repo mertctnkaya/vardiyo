@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppStore } from '../store/useAppStore';
 import { fetchUserSettings, updateUserSettings } from '../services/dbService';
@@ -53,75 +53,20 @@ export default function Settings() {
   });
   const [startingTaxBase, setStartingTaxBase] = useState('0');
 
+  const hasLoadedRef = useRef(false);
+  const lastSavedSnapshotRef = useRef<string>('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    async function loadSettings() {
-      if (!user) return;
-      setIsLoading(true);
-      const data = await fetchUserSettings(user.id);
-
-      if (data) {
-        setWorkType(data.work_type || '3-shift');
-        if (data.shift_pattern) setShiftPattern(data.shift_pattern);
-        if (data.rest_days) setRestDays(data.rest_days);
-        setIsSaturdayWorkday(data.is_saturday_workday || false);
-        if (data.employment_start_date) setEmploymentStartDate(data.employment_start_date);
-        if (data.shift_epoch_date) setShiftEpochDate(data.shift_epoch_date);
-        if (data.shift_start_time) setShiftStartTime(data.shift_start_time);
-        if (data.shift_end_time) setShiftEndTime(data.shift_end_time);
-        if (data.shift_duration) setShiftDuration(data.shift_duration.toString());
-        if (data.base_work_hours) setBaseWorkHours(data.base_work_hours.toString());
-        if (data.night_bonus_percent) setNightBonus(data.night_bonus_percent.toString());
-        if (data.saturday_multiplier) setSaturdayMultiplier(data.saturday_multiplier.toString());
-        if (data.weekend_multiplier) setWeekendMultiplier(data.weekend_multiplier.toString());
-        if (data.daily_wage) setMonthlyGross((data.daily_wage * 30).toFixed(2).replace(/\.00$/, ''));
-        if (data.daily_yevmiye) setDailyYevmiye(data.daily_yevmiye.toString());
-        if (data.yevmiye_base_hours) setYevmiyeBaseHours(data.yevmiye_base_hours.toString());
-        if (data.payment_frequency) setPaymentFrequency(data.payment_frequency);
-        if (data.payment_day_of_week !== undefined && data.payment_day_of_week !== null) setPaymentDayOfWeek(data.payment_day_of_week.toString());
-        if (data.yevmiye_payment_config) {
-          setYevmiyePaymentConfig({
-            monthlyCutoffDay: data.yevmiye_payment_config.monthlyCutoffDay ?? 1,
-            monthlyPayDelayDays: data.yevmiye_payment_config.monthlyPayDelayDays ?? 5,
-            triMonthlyPayDays: data.yevmiye_payment_config.triMonthlyPayDays ?? [2, 12, 22],
-            cutoffOffsetDays: data.yevmiye_payment_config.cutoffOffsetDays ?? 2,
-          });
-        }
-        if (data.starting_tax_base) setStartingTaxBase(data.starting_tax_base.toString());
-      }
-      setIsLoading(false);
-    }
-    loadSettings();
-  }, [user]);
-
-  const grossNum = Number(monthlyGross) || 0;
-  const hoursNum = Number(baseWorkHours) || 7.5;
-  const normalHourly = (grossNum / 30) / hoursNum;
-  const overtimeHourly = normalHourly * 1.5;
-  const displayOvertime = overtimeHourly > 0 ? overtimeHourly.toFixed(2) : '0.00';
-
-  const calculateEndTime = (startTime: string, hoursToAdd: number) => {
+  const calculateEndTime = useCallback((startTime: string, hoursToAdd: number) => {
     if (!startTime) return '';
     const [h, m] = startTime.split(':').map(Number);
     const totalMinutes = (h * 60) + m + (hoursToAdd * 60);
     const newH = Math.floor(totalMinutes / 60) % 24;
     const newM = Math.round(totalMinutes % 60);
     return `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
-  };
+  }, []);
 
-  const handleSaveSettings = async () => {
-    if (!user) {
-      setShowAuthModal(true);
-      return;
-    }
-
-    const showError = (msg: string) => {
-      triggerHaptic('error');
-      addToast(msg, 'error');
-      setIsSaving(false);
-    };
-
-    // --- FORM VALIDATION GUARDRAILS ---
+  const validateAndBuildPayload = useCallback(() => {
     const grossVal = Number(monthlyGross);
     const hoursVal = Number(baseWorkHours);
     const nightBonusVal = Number(nightBonus);
@@ -132,52 +77,51 @@ export default function Settings() {
     const weekendMultVal = Number(weekendMultiplier);
     const holMultVal = Number(holidayMultiplier);
 
+    let error: string | undefined;
     if (workType !== 'yevmiye') {
       if (isNaN(grossVal) || grossVal <= 0 || grossVal > 2000000) {
-        return showError('Lütfen geçerli bir aylık brüt maaş girin (0 - 2.000.000 ₺ arası).');
-      }
-      if (isNaN(hoursVal) || hoursVal <= 0 || hoursVal > 24) {
-        return showError('Günlük normal çalışma süresi 0 ile 24 saat arasında olmalıdır.');
-      }
-      if (isNaN(nightBonusVal) || nightBonusVal < 0 || nightBonusVal > 500) {
-        return showError('Gece zammı oranı mantıksız. Lütfen geçerli bir yüzde girin (0 - 500 arası).');
+        error = 'Lütfen geçerli bir aylık brüt maaş girin (0 - 2.000.000 ₺ arası).';
+      } else if (isNaN(hoursVal) || hoursVal <= 0 || hoursVal > 24) {
+        error = 'Günlük normal çalışma süresi 0 ile 24 saat arasında olmalıdır.';
+      } else if (isNaN(nightBonusVal) || nightBonusVal < 0 || nightBonusVal > 500) {
+        error = 'Gece zammı oranı mantıksız. Lütfen geçerli bir yüzde girin (0 - 500 arası).';
       }
     } else {
       if (isNaN(yevmiyeVal) || yevmiyeVal <= 0 || yevmiyeVal > 100000) {
-        return showError('Lütfen geçerli bir günlük yevmiye girin (0 - 100.000 ₺ arası).');
-      }
-      if (isNaN(yevmiyeHoursVal) || yevmiyeHoursVal <= 0 || yevmiyeHoursVal > 24) {
-        return showError('Yevmiye günlük çalışma süresi 0 ile 24 saat arasında olmalıdır.');
+        error = 'Lütfen geçerli bir günlük yevmiye girin (0 - 100.000 ₺ arası).';
+      } else if (isNaN(yevmiyeHoursVal) || yevmiyeHoursVal <= 0 || yevmiyeHoursVal > 24) {
+        error = 'Yevmiye günlük çalışma süresi 0 ile 24 saat arasında olmalıdır.';
       }
     }
 
-    if (workType === 'fixed') {
+    if (!error && workType === 'fixed') {
       if (isNaN(durationVal) || durationVal <= 0 || durationVal > 24) {
-        return showError('Vardiya süresi 0 ile 24 saat arasında olmalıdır.');
+        error = 'Vardiya süresi 0 ile 24 saat arasında olmalıdır.';
       }
     }
 
-    // Ortak Çarpan (Multiplier) Kontrolleri
-    if (isNaN(satMultVal) || satMultVal < 1 || satMultVal > 10) {
-      return showError('Cumartesi mesai çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).');
+    if (!error) {
+      if (isNaN(satMultVal) || satMultVal < 1 || satMultVal > 10) {
+        error = 'Cumartesi mesai çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).';
+      } else if (isNaN(weekendMultVal) || weekendMultVal < 1 || weekendMultVal > 10) {
+        error = 'Hafta tatili (Pazar) çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).';
+      } else if (isNaN(holMultVal) || holMultVal < 1 || holMultVal > 10) {
+        error = 'Resmi tatil çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).';
+      }
     }
-    if (isNaN(weekendMultVal) || weekendMultVal < 1 || weekendMultVal > 10) {
-      return showError('Hafta tatili (Pazar) çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).');
-    }
-    if (isNaN(holMultVal) || holMultVal < 1 || holMultVal > 10) {
-      return showError('Resmi tatil çarpanı mantıksız (En az 1, en fazla 10 olmalıdır).');
-    }
-    // -----------------------------------
 
-    triggerHaptic('medium');
-    setIsSaving(true);
+    const grossNumLocal = Number(monthlyGross) || 0;
+    const hoursNumLocal = Number(baseWorkHours) || 7.5;
+    const normalHourlyLocal = (grossNumLocal / 30) / hoursNumLocal;
+    const overtimeHourlyLocal = normalHourlyLocal * 1.5;
+    const displayOvertimeLocal = overtimeHourlyLocal > 0 ? overtimeHourlyLocal.toFixed(2) : '0.00';
 
-    const calculatedDaily = grossNum / 30;
+    const calculatedDaily = grossNumLocal / 30;
     const finalEndTime = (workType === 'fixed' || workType === 'yevmiye')
       ? shiftEndTime
       : calculateEndTime(shiftStartTime, Number(shiftDuration) || 8);
 
-    const payload = {
+    const corePayload = {
       work_type: workType,
       shift_pattern: shiftPattern,
       rest_days: restDays,
@@ -189,7 +133,7 @@ export default function Settings() {
       shift_duration: Number(shiftDuration) || 8,
       base_work_hours: Number(baseWorkHours) || 7.5,
       daily_wage: calculatedDaily,
-      hourly_overtime: Number(displayOvertime),
+      hourly_overtime: Number(displayOvertimeLocal),
       night_bonus_percent: Number(nightBonus) || 0,
       saturday_multiplier: Number(saturdayMultiplier) || 1.5,
       weekend_multiplier: Number(weekendMultiplier) || 2,
@@ -200,8 +144,191 @@ export default function Settings() {
       payment_day_of_week: paymentDayOfWeek !== '' && !Number.isNaN(Number(paymentDayOfWeek)) ? Number(paymentDayOfWeek) : 3,
       yevmiye_payment_config: yevmiyePaymentConfig,
       starting_tax_base: Number(startingTaxBase) || 0,
-      updated_at: new Date().toISOString()
     };
+
+    const snapshot = JSON.stringify(corePayload);
+    const payload = {
+      ...corePayload,
+      updated_at: new Date().toISOString(),
+    };
+
+    return {
+      valid: !error,
+      error,
+      payload,
+      snapshot,
+      finalEndTime,
+    };
+  }, [
+    monthlyGross, baseWorkHours, nightBonus, dailyYevmiye, shiftDuration,
+    yevmiyeBaseHours, saturdayMultiplier, weekendMultiplier, holidayMultiplier,
+    workType, shiftEndTime, shiftStartTime, calculateEndTime, shiftPattern,
+    restDays, isSaturdayWorkday, employmentStartDate, shiftEpochDate,
+    paymentFrequency, paymentDayOfWeek, yevmiyePaymentConfig, startingTaxBase,
+  ]);
+
+  const currentBuilt = validateAndBuildPayload();
+  const latestAutoSaveRef = useRef({
+    user,
+    snapshot: currentBuilt.snapshot,
+    valid: currentBuilt.valid,
+    payload: currentBuilt.payload,
+  });
+
+  useEffect(() => {
+    latestAutoSaveRef.current = {
+      user,
+      snapshot: currentBuilt.snapshot,
+      valid: currentBuilt.valid,
+      payload: currentBuilt.payload,
+    };
+  }, [user, currentBuilt.snapshot, currentBuilt.valid, currentBuilt.payload]);
+
+
+  useEffect(() => {
+    async function loadSettings() {
+      if (!user) return;
+      setIsLoading(true);
+      const data = await fetchUserSettings(user.id);
+
+      if (data) {
+        const nextWorkType = data.work_type || '3-shift';
+        const nextShiftPattern = data.shift_pattern || [];
+        const nextRestDays = data.rest_days || [0];
+        const nextIsSat = data.is_saturday_workday || false;
+        const nextEmpStart = data.employment_start_date || '2026-06-09';
+        const nextEpoch = data.shift_epoch_date || '2026-07-06';
+        const nextStart = data.shift_start_time || '08:00';
+        const nextEnd = data.shift_end_time || '16:00';
+        const nextDuration = data.shift_duration ? data.shift_duration.toString() : '12';
+        const nextBaseHours = data.base_work_hours ? data.base_work_hours.toString() : '7.5';
+        const nextNightBonus = data.night_bonus_percent ? data.night_bonus_percent.toString() : '10';
+        const nextSatMult = data.saturday_multiplier ? data.saturday_multiplier.toString() : '1.5';
+        const nextWeekendMult = data.weekend_multiplier ? data.weekend_multiplier.toString() : '2';
+        const nextMonthlyGross = data.daily_wage ? (data.daily_wage * 30).toFixed(2).replace(/\.00$/, '') : '0';
+        const nextDailyYevmiye = data.daily_yevmiye ? data.daily_yevmiye.toString() : '0';
+        const nextYevmiyeHours = data.yevmiye_base_hours ? data.yevmiye_base_hours.toString() : '12';
+        const nextPayFreq = data.payment_frequency || 'weekly';
+        const nextPayDay = (data.payment_day_of_week !== undefined && data.payment_day_of_week !== null) ? data.payment_day_of_week.toString() : '3';
+        const nextPayConfig: YevmiyePaymentConfig = data.yevmiye_payment_config
+          ? {
+              monthlyCutoffDay: data.yevmiye_payment_config.monthlyCutoffDay ?? 1,
+              monthlyPayDelayDays: data.yevmiye_payment_config.monthlyPayDelayDays ?? 5,
+              triMonthlyPayDays: data.yevmiye_payment_config.triMonthlyPayDays ?? [2, 12, 22],
+              cutoffOffsetDays: data.yevmiye_payment_config.cutoffOffsetDays ?? 2,
+            }
+          : {
+              monthlyCutoffDay: 1,
+              monthlyPayDelayDays: 5,
+              triMonthlyPayDays: [2, 12, 22],
+              cutoffOffsetDays: 2,
+            };
+        const nextStartingTax = data.starting_tax_base ? data.starting_tax_base.toString() : '0';
+
+        setWorkType(nextWorkType);
+        if (data.shift_pattern) setShiftPattern(nextShiftPattern);
+        if (data.rest_days) setRestDays(nextRestDays);
+        setIsSaturdayWorkday(nextIsSat);
+        if (data.employment_start_date) setEmploymentStartDate(nextEmpStart);
+        if (data.shift_epoch_date) setShiftEpochDate(nextEpoch);
+        if (data.shift_start_time) setShiftStartTime(nextStart);
+        if (data.shift_end_time) setShiftEndTime(nextEnd);
+        if (data.shift_duration) setShiftDuration(nextDuration);
+        if (data.base_work_hours) setBaseWorkHours(nextBaseHours);
+        if (data.night_bonus_percent) setNightBonus(nextNightBonus);
+        if (data.saturday_multiplier) setSaturdayMultiplier(nextSatMult);
+        if (data.weekend_multiplier) setWeekendMultiplier(nextWeekendMult);
+        if (data.daily_wage) setMonthlyGross(nextMonthlyGross);
+        if (data.daily_yevmiye) setDailyYevmiye(nextDailyYevmiye);
+        if (data.yevmiye_base_hours) setYevmiyeBaseHours(nextYevmiyeHours);
+        if (data.payment_frequency) setPaymentFrequency(nextPayFreq);
+        if (data.payment_day_of_week !== undefined && data.payment_day_of_week !== null) setPaymentDayOfWeek(nextPayDay);
+        if (data.yevmiye_payment_config) setYevmiyePaymentConfig(nextPayConfig);
+        if (data.starting_tax_base) setStartingTaxBase(nextStartingTax);
+      }
+      setIsLoading(false);
+      setTimeout(() => {
+        lastSavedSnapshotRef.current = latestAutoSaveRef.current.snapshot;
+        hasLoadedRef.current = true;
+      }, 0);
+    }
+    loadSettings();
+  }, [user]);
+
+  // Değişiklik olduğunda 1.2sn sonra arka planda otomatik kaydet
+  useEffect(() => {
+    if (!hasLoadedRef.current || isLoading || !user || !currentBuilt.valid) return;
+    if (currentBuilt.snapshot === lastSavedSnapshotRef.current) return;
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    const snapshotToSave = currentBuilt.snapshot;
+    const payloadToSave = currentBuilt.payload;
+    const userId = user.id;
+
+    debounceTimerRef.current = setTimeout(async () => {
+      const { error, data } = await updateUserSettings(userId, payloadToSave);
+      if (!error) {
+        lastSavedSnapshotRef.current = snapshotToSave;
+        if (data) setSettings(data);
+        addToast('Ayarlarınız otomatik kaydedildi.', 'success');
+      }
+    }, 1200);
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [currentBuilt.snapshot, currentBuilt.valid, currentBuilt.payload, isLoading, user, setSettings, addToast]);
+
+  // Sayfadan çıkarken bekleyen değişiklik varsa hemen kaydet
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      const { user: currentUser, snapshot, valid, payload } = latestAutoSaveRef.current;
+      if (hasLoadedRef.current && currentUser && valid && snapshot !== lastSavedSnapshotRef.current) {
+        lastSavedSnapshotRef.current = snapshot;
+        updateUserSettings(currentUser.id, payload).then(({ error, data }) => {
+          if (!error) {
+            if (data) useAppStore.getState().setSettings(data);
+            useToastStore.getState().addToast('Değişiklikleriniz otomatik kaydedildi.', 'success');
+          }
+        });
+      }
+    };
+  }, []);
+
+  const grossNum = Number(monthlyGross) || 0;
+  const hoursNum = Number(baseWorkHours) || 7.5;
+  const normalHourly = (grossNum / 30) / hoursNum;
+  const overtimeHourly = normalHourly * 1.5;
+  const displayOvertime = overtimeHourly > 0 ? overtimeHourly.toFixed(2) : '0.00';
+
+  const handleSaveSettings = async () => {
+    if (!user) {
+      setShowAuthModal(true);
+      return;
+    }
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    const { valid, error: validationError, payload, snapshot, finalEndTime } = validateAndBuildPayload();
+    if (!valid && validationError) {
+      triggerHaptic('error');
+      addToast(validationError, 'error');
+      setIsSaving(false);
+      return;
+    }
+
+    triggerHaptic('medium');
+    setIsSaving(true);
 
     const { error, data } = await updateUserSettings(user.id, payload);
 
@@ -209,6 +336,7 @@ export default function Settings() {
       triggerHaptic('error');
       addToast('Hata: ' + error.message, 'error');
     } else {
+      lastSavedSnapshotRef.current = snapshot;
       triggerHaptic('success');
       const msg = typeof navigator !== 'undefined' && !navigator.onLine
         ? 'Ayarlarınız cihaza kaydedildi. İnternet bağlantısı sağlandığında sunucuya aktarılacaktır.'

@@ -64,17 +64,24 @@ describe('yevmiyeEngine', () => {
     expect(earning).toBe(1000); // (12 - 2) / 12 * 1200
   });
 
-  it('applies rest day overtime multipliers for 1, 2, or 3+ rest days', () => {
-    const settings3Rest: UserSettings = {
+  it('ignores rest_days completely in yevmiye mode (all month days count, weekly=7d, biweekly=15d, daily includes Sunday)', () => {
+    const settingsWithRestDays: UserSettings = {
       ...baseYevmiyeSettings,
+      daily_yevmiye: 1000,
       rest_days: [5, 6, 0],
       saturday_multiplier: 1.5,
       weekend_multiplier: 2.0,
     };
-    const friLog: WorkLog = { log_date: '2026-09-18', status: 'overtime', hours: 12 };
-    const sunLog: WorkLog = { log_date: '2026-09-20', status: 'overtime', hours: 12 };
-    expect(calculateDailyEarning(friLog, new Date(2026, 8, 18), 1000, 12, settings3Rest)).toBe(1500);
-    expect(calculateDailyEarning(sunLog, new Date(2026, 8, 20), 1000, 12, settings3Rest)).toBe(2000);
+    const stats = calculateMonthlyYevmiyeStats({}, settingsWithRestDays, 2026, 8, new Date(2026, 8, 15));
+    expect(stats.workableDaysInMonth).toBe(30); // Eylül 30 gün
+    expect(stats.weeklyEarning).toBe(7000);
+    expect(stats.biweeklyEarning).toBe(15000);
+    expect(stats.fullMonthProjection).toBe(30000);
+
+    // Günlük ödemede Pazar günü atlanmamalı (2026-09-19 Cumartesi -> 2026-09-20 Pazar)
+    const nextDaily = getNextPaymentDate('daily', 0, new Date(2026, 8, 19));
+    expect(nextDaily.getDay()).toBe(0);
+    expect(nextDaily.getDate()).toBe(20);
   });
 
   it('calculates next payment date accurately for weekly and biweekly frequencies', () => {

@@ -1,17 +1,6 @@
 import type { WorkLog, UserSettings } from '../types';
 import type { YevmiyePaymentConfig, YevmiyePaymentFrequency, YevmiyeStats } from '../types/yevmiye';
 
-/**
- * Settings'den rest_days array'ini parse eder.
- * Varsayılan: [0] (yalnızca Pazar)
- */
-const parseRestDays = (settings: UserSettings): number[] => {
-  if (Array.isArray(settings.rest_days) && settings.rest_days.length > 0) {
-    return settings.rest_days.map(Number);
-  }
-  return [0];
-};
-
 const addDays = (date: Date, days: number): Date => {
   const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
   next.setHours(0, 0, 0, 0);
@@ -131,10 +120,10 @@ export const getTriMonthlyWindow = (
  */
 export const calculateDailyEarning = (
   log: WorkLog | undefined,
-  date: Date,
+  _date: Date,
   defaultYevmiye: number,
   baseHours: number,
-  settings?: UserSettings
+  _settings?: UserSettings
 ): number => {
   // Log yoksa: giriş yapılmamış gün → 0
   if (!log) {
@@ -166,23 +155,7 @@ export const calculateDailyEarning = (
       return 0;
 
     case 'overtime': {
-      let multiplier = 1.0;
-      if (settings) {
-        const restDays = parseRestDays(settings);
-        const sortedRestDays = [...restDays].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
-        const dayOfWeek = date.getDay();
-        const lastIdx = sortedRestDays.length - 1;
-
-        if (sortedRestDays.length >= 2 && dayOfWeek === sortedRestDays[lastIdx]) {
-          multiplier = Number(settings.weekend_multiplier) || 2.0;
-        } else if (sortedRestDays.length >= 2 && sortedRestDays.includes(dayOfWeek)) {
-          multiplier = Number(settings.saturday_multiplier) || 1.5;
-        } else if (sortedRestDays.length === 1 && dayOfWeek === sortedRestDays[0]) {
-          multiplier = Number(settings.weekend_multiplier) || 2.0;
-        } else {
-          multiplier = 1.5;
-        }
-      }
+      const multiplier = 1.5;
 
       if (log.hours != null && Number(log.hours) > 0 && Number(log.hours) !== safeBaseHours) {
          return dayYevmiye * (Number(log.hours) / safeBaseHours) * multiplier;
@@ -210,23 +183,17 @@ export const calculateMonthlyYevmiyeStats = (
   const defaultYevmiye = Number(settings.daily_yevmiye) || 0;
   const rawBaseHours = Number(settings.yevmiye_base_hours);
   const baseHours = Number.isFinite(rawBaseHours) && rawBaseHours > 0 ? rawBaseHours : 12;
-  const restDays = parseRestDays(settings);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   let totalEarned = 0;
   let totalDaysWorked = 0;
   let deductionsTL = 0;
-  let workableDaysInMonth = 0;
+  const workableDaysInMonth = daysInMonth;
 
   for (let d = 1; d <= daysInMonth; d++) {
     const date = new Date(year, month, d);
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const log = logsMap[dateStr];
-
-    const isRestDay = restDays.includes(date.getDay());
-
-    // Tatil günleri hariç çalışılabilir günleri say
-    if (!isRestDay) workableDaysInMonth++;
 
     const dayYevmiye = (log?.custom_yevmiye != null) ? Number(log.custom_yevmiye) : defaultYevmiye;
 
@@ -253,12 +220,11 @@ export const calculateMonthlyYevmiyeStats = (
   const netMonthly = totalEarned;
   const avgDailyRate = totalDaysWorked > 0 ? (totalEarned / totalDaysWorked) : defaultYevmiye;
 
-  // Haftalık ve 15 günlük TAHMİNİ projeksiyonlar (tatil günleri hariç)
-  const workableDaysPerWeek = 7 - restDays.length;
-  const weeklyEarning = workableDaysPerWeek * defaultYevmiye;
-  const biweeklyEarning = workableDaysPerWeek * 2 * defaultYevmiye;
+  // Haftalık, 15 günlük ve tam ay projeksiyonları (yevmiyede izin günü ayrımı yoktur)
+  const weeklyEarning = 7 * defaultYevmiye;
+  const biweeklyEarning = 15 * defaultYevmiye;
 
-  // Tam ay projeksiyonu: Tüm çalışılabilir günler × varsayılan yevmiye
+  // Tam ay projeksiyonu: Ayın tüm günleri × varsayılan yevmiye
   const fullMonthProjection = workableDaysInMonth * defaultYevmiye;
 
   // Ödeme dönemi hesaplaması
@@ -411,7 +377,6 @@ export const getNextPaymentDate = (
 
   if (frequency === 'daily') {
     next.setDate(next.getDate() + 1);
-    if (next.getDay() === 0) next.setDate(next.getDate() + 1);
     return next;
   }
 

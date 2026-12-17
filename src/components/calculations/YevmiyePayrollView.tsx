@@ -5,8 +5,19 @@ import Icon from '../shared/Icon';
 import { calculateMonthlyYevmiyeStats, getNextPaymentDate } from '../../core/yevmiyeEngine';
 import type { YevmiyePayrollViewProps, WorkLog, YevmiyePaymentFrequency } from '../../types';
 
+const getReferenceDateForMonth = (payrollDate: Date): Date => {
+  const now = new Date();
+  if (payrollDate.getFullYear() === now.getFullYear() && payrollDate.getMonth() === now.getMonth()) {
+    return now;
+  }
+  return new Date(payrollDate.getFullYear(), payrollDate.getMonth() + 1, 0);
+};
+
 export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate }: YevmiyePayrollViewProps) {
-  const [stats, setStats] = useState(() => calculateMonthlyYevmiyeStats({}, settings, payrollDate.getFullYear(), payrollDate.getMonth()));
+  const referenceDate = getReferenceDateForMonth(payrollDate);
+  const [stats, setStats] = useState(() =>
+    calculateMonthlyYevmiyeStats({}, settings, payrollDate.getFullYear(), payrollDate.getMonth(), referenceDate)
+  );
 
   useEffect(() => {
     const logsMap: Record<string, WorkLog> = {};
@@ -15,7 +26,8 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
         logsMap[log.log_date] = log;
       }
     });
-    setStats(calculateMonthlyYevmiyeStats(logsMap, settings, payrollDate.getFullYear(), payrollDate.getMonth()));
+    const refDate = getReferenceDateForMonth(payrollDate);
+    setStats(calculateMonthlyYevmiyeStats(logsMap, settings, payrollDate.getFullYear(), payrollDate.getMonth(), refDate));
 
     if (fetchedLogs.length > 0) {
       const timer = setTimeout(() => {
@@ -31,21 +43,15 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
     ? Number(settings.payment_day_of_week)
     : 3;
 
-  const nextPayment = getNextPaymentDate(frequency, dayOfWeek, new Date(), settings.yevmiye_payment_config);
+  const nextPayment = getNextPaymentDate(frequency, dayOfWeek, referenceDate, settings.yevmiye_payment_config);
   const nextPaymentStr = nextPayment.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long' }).format(payrollDate);
 
   let frequencyLabel = 'Haftalık';
   if (frequency === 'biweekly') frequencyLabel = '15 Günlük';
   else if (frequency === 'daily') frequencyLabel = 'Günlük';
   else if (frequency === 'monthly_cycle') frequencyLabel = 'Aylık Dönem';
   else if (frequency === 'tri_monthly') frequencyLabel = 'Ayda 3 Ödeme';
-
-  // Tatil günleri etiketini oluştur
-  const restDays: number[] = Array.isArray(settings.rest_days) && settings.rest_days.length > 0
-    ? settings.rest_days.map(Number)
-    : [0];
-  const dayNames: Record<number, string> = { 0: 'Pazar', 1: 'Pazartesi', 2: 'Salı', 3: 'Çarşamba', 4: 'Perşembe', 5: 'Cuma', 6: 'Cumartesi' };
-  const restDayNames = restDays.map(d => dayNames[d] || '').filter(Boolean).join(' ve ');
 
   const fmtMoney = (n: number) => `₺${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -70,6 +76,11 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
             </p>
             <p className="text-4xl font-black text-emerald-400">{fmtMoney(stats.paymentPeriodEarning)}</p>
             <p className="text-xs text-base-content/50 mt-2">{stats.paymentPeriodDaysWorked} gün giriş yapıldı</p>
+            {frequency !== 'daily' && (
+              <p className="text-[11px] text-base-content/40 mt-1">
+                Yalnızca {stats.paymentPeriodStart} — {stats.paymentPeriodEnd} aralığındaki girişleri kapsar.
+              </p>
+            )}
           </div>
         </div>
 
@@ -82,10 +93,10 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
               <p className="text-xs font-bold text-indigo-400/70 uppercase tracking-wider">Tüm Ay Çalışılırsa</p>
             </div>
             <p className="text-xs text-base-content/50 mb-3">
-              {stats.workableDaysInMonth} iş günü × {fmtMoney(Number(settings.daily_yevmiye) || 0)} yevmiye
+              {stats.workableDaysInMonth} gün × {fmtMoney(Number(settings.daily_yevmiye) || 0)} yevmiye
             </p>
             <p className="text-4xl font-black text-indigo-400">{fmtMoney(stats.fullMonthProjection)}</p>
-            <p className="text-xs text-base-content/50 mt-2">{restDayNames} hariç tüm iş günleri çalışılırsa</p>
+            <p className="text-xs text-base-content/50 mt-2">Ayın tüm günleri ({stats.workableDaysInMonth} gün) çalışılırsa</p>
           </div>
         </div>
       </div>
@@ -93,25 +104,25 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
       {/* ORTA BÖLÜM: Haftalık / 15 Günlük / Aylık tahmini projeksiyonlar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <StatCard
-          title="Haftalık Tahmini Kazanç"
+          title="7 Günlük Tahmini Kazanç"
           value={fmtMoney(stats.weeklyEarning)}
           iconName="calendar"
           colorTheme="indigo"
-          desc="Tüm iş günleri çalışılırsa"
+          desc="7 gün × günlük yevmiye"
         />
         <StatCard
           title="15 Günlük Tahmini Kazanç"
           value={fmtMoney(stats.biweeklyEarning)}
           iconName="calendar"
           colorTheme="orange"
-          desc="Tüm iş günleri çalışılırsa"
+          desc="15 gün × günlük yevmiye"
         />
         <StatCard
           title="Aylık Tahmini Kazanç"
           value={fmtMoney(stats.fullMonthProjection)}
           iconName="wallet"
           colorTheme="emerald"
-          desc="Tüm iş günleri çalışılırsa"
+          desc={`${stats.workableDaysInMonth} gün × günlük yevmiye`}
         />
       </div>
 
@@ -122,7 +133,7 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
             <Icon name="check" className="w-6 h-6 text-emerald-400" />
           </div>
           <div className="flex-1">
-            <p className="text-sm font-bold text-emerald-400/80 mb-1">Bu Ay Takvimden Kazanılan</p>
+            <p className="text-sm font-bold text-emerald-400/80 mb-1">{monthName} Ayı Toplam Kazanç (Takvim)</p>
             <p className="text-xs text-base-content/50">{stats.totalDaysWorked} gün giriş yapıldı</p>
           </div>
           <p className="text-2xl font-black text-emerald-300">{fmtMoney(stats.totalEarned)}</p>
@@ -140,7 +151,7 @@ export default function YevmiyePayrollView({ settings, fetchedLogs, payrollDate 
                 <td className="text-right font-bold text-white">{stats.totalDaysWorked} Gün</td>
               </tr>
               <tr>
-                <td className="font-medium text-base-content/80">Çalışılabilir İş Günü ({restDayNames} Hariç)</td>
+                <td className="font-medium text-base-content/80">Ayın Toplam Günü</td>
                 <td className="text-right font-bold text-base-content/60">{stats.workableDaysInMonth} Gün</td>
               </tr>
               <tr>
