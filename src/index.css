@@ -74,3 +74,10 @@ html, body {
     transform: none;
   }
 }
+
+/* DaisyUI v4 drawer-overlay blur sadece çekmece açıkken aktif olsun */
+.drawer-toggle:checked ~ .drawer-side > .drawer-overlay {
+  background-color: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}

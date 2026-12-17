@@ -12,7 +12,7 @@ export default function Navbar({ user, isFounder, onLogout }: NavbarProps) {
   return (
     <div className={`navbar w-full z-[100] px-2 sm:px-4 print:hidden justify-between ${
       isLanding 
-        ? 'bg-transparent absolute top-0 left-0 border-b border-white/5' 
+        ? 'bg-transparent absolute top-[env(safe-area-inset-top,0px)] left-0 border-b border-white/5' 
         : 'bg-base-100 shadow-xl mb-6 sm:mb-8 relative'
     }`}>
       <div className="navbar-start w-auto flex items-center shrink-0">
