@@ -269,31 +269,35 @@ export default function AdminPanel() {
       <AdminHeader email={user?.email || ''} />
 
       <div className="w-full max-w-5xl px-2 mb-6">
-        <div className="tabs tabs-boxed bg-[#16191d] p-1 border border-base-300 flex-wrap justify-center sm:justify-start gap-1">
-          <a
-            className={`tab tab-lg rounded-lg transition-all ${activeTab === 'premium' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap bg-[#16191d] p-1.5 rounded-xl border border-base-300 gap-1.5">
+          <button
+            type="button"
+            className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'premium' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`}
             onClick={() => setActiveTab('premium')}
           >
             Premium Yönetimi
-          </a>
-          <a
-            className={`tab tab-lg rounded-lg transition-all ${activeTab === 'messages' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`}
+          </button>
+          <button
+            type="button"
+            className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'messages' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`}
             onClick={() => setActiveTab('messages')}
           >
             Gelen Mesajlar ({messages.length})
-          </a>
-          <a
-            className={`tab tab-lg rounded-lg transition-all ${activeTab === 'stats' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`}
+          </button>
+          <button
+            type="button"
+            className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'stats' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`}
             onClick={() => setActiveTab('stats')}
           >
             İstatistikler
-          </a>
-          <a
-            className={`tab tab-lg rounded-lg transition-all ${activeTab === 'broadcast' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`}
+          </button>
+          <button
+            type="button"
+            className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'broadcast' ? 'bg-emerald-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`}
             onClick={() => setActiveTab('broadcast')}
           >
             Duyuru Yayınla
-          </a>
+          </button>
         </div>
       </div>
 

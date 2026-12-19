@@ -18,11 +18,11 @@ export default function FAQ() {
             </div>
 
             <div className="w-full max-w-4xl px-2 mb-6">
-                <div className="tabs tabs-boxed bg-[#16191d] p-1 border border-base-300 flex-wrap justify-center sm:justify-start gap-1">
-                    <a className={`tab tab-lg rounded-lg transition-all ${activeTab === 'usage' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('usage')}>Sistem Kullanımı</a>
-                    <a className={`tab tab-lg rounded-lg transition-all ${activeTab === 'rights' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('rights')}>İşçi Hakları (Yasal)</a>
-                    <a className={`tab tab-lg rounded-lg transition-all ${activeTab === 'codes' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('codes')}>Çıkış Kodları</a>
-                    <a className={`tab tab-lg rounded-lg transition-all ${activeTab === 'faq' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('faq')}>S.S.S.</a>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap bg-[#16191d] p-1.5 rounded-xl border border-base-300 gap-1.5">
+                    <button type="button" className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'usage' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('usage')}>Sistem Kullanımı</button>
+                    <button type="button" className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'rights' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('rights')}>İşçi Hakları (Yasal)</button>
+                    <button type="button" className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'codes' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('codes')}>Çıkış Kodları</button>
+                    <button type="button" className={`px-3 sm:px-4 py-2.5 rounded-lg text-sm transition-all text-center whitespace-nowrap ${activeTab === 'faq' ? 'bg-indigo-600 text-white font-bold shadow-md' : 'text-base-content/60 font-medium hover:text-white hover:bg-white/5'}`} onClick={() => setActiveTab('faq')}>S.S.S.</button>
                 </div>
             </div>
 
