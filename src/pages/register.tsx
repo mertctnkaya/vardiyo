@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { usePageTitle } from '../hooks/usePageTitle';
 import Alert from '../components/shared/Alert';
+import TurnstileWidget, { IS_TURNSTILE_ENABLED } from '../components/shared/TurnstileWidget';
 
 export default function Register() {
   usePageTitle('Kayıt Ol');
@@ -17,6 +18,8 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const navigate = useNavigate();
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -34,12 +37,18 @@ export default function Register() {
       return;
     }
 
+    if (IS_TURNSTILE_ENABLED && !captchaToken) {
+      setErrorMsg('Lütfen güvenlik doğrulamasının tamamlanmasını bekleyin.');
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
+        captchaToken: captchaToken || undefined,
         data: {
           name: name.trim(),
           full_name: name.trim()
@@ -48,11 +57,19 @@ export default function Register() {
     });
 
     if (error) {
-      if (error.message.includes('already registered')) {
+      const lowerMsg = (error.message || '').toLowerCase();
+      const status = (error as { status?: number }).status;
+      if (status === 429 || lowerMsg.includes('rate limit') || lowerMsg.includes('seconds')) {
+        setErrorMsg('Çok fazla kayıt denemesi yaptınız. Lütfen 1-2 dakika bekleyip tekrar deneyin.');
+      } else if (lowerMsg.includes('captcha')) {
+        setErrorMsg('Güvenlik doğrulaması başarısız oldu, lütfen tekrar deneyin.');
+      } else if (error.message.includes('already registered')) {
         setErrorMsg('Bu e-posta adresi zaten kullanımda.');
       } else {
         setErrorMsg(error.message);
       }
+      setCaptchaToken(null);
+      setCaptchaResetKey((k) => k + 1);
       setLoading(false);
     } else {
       setSuccessMsg('Kayıt başarılı! Ayarlar sayfasına yönlendiriliyorsunuz...');
@@ -170,6 +187,8 @@ export default function Register() {
               </button>
             </div>
           </div>
+
+          <TurnstileWidget onTokenChange={setCaptchaToken} resetKey={captchaResetKey} />
 
           <button
             type="submit"

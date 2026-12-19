@@ -9,12 +9,14 @@ export default defineConfig({
       registerType: 'prompt',
       workbox: {
         maximumFileSizeToCacheInBytes: 2000000,
+        navigateFallbackDenylist: [/^\/turnstile-bridge\.html/],
         globIgnores: [
           '**/vendor-pdf-*.js',
           '**/vendor-charts-*.js',
           '**/admin-*.js',
           '**/CVPdf*.js',
           '**/pdfGenerator-*.js',
+          '**/turnstile-bridge.html',
         ],
       },
       manifest: {

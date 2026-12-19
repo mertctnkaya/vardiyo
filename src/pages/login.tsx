@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { usePageTitle } from '../hooks/usePageTitle';
 import Alert from '../components/shared/Alert';
+import TurnstileWidget, { IS_TURNSTILE_ENABLED } from '../components/shared/TurnstileWidget';
 
 export default function Login() {
   usePageTitle('Giriş Yap');
@@ -13,20 +14,39 @@ export default function Login() {
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (IS_TURNSTILE_ENABLED && !captchaToken) {
+      setErrorMsg('Lütfen güvenlik doğrulamasının tamamlanmasını bekleyin.');
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
+      options: captchaToken ? { captchaToken } : undefined,
     });
 
     if (error) {
-      setErrorMsg("E-posta veya şifre hatalı.");
+      const msg = (error.message || '').toLowerCase();
+      const status = (error as { status?: number }).status;
+      if (status === 429 || msg.includes('rate limit') || msg.includes('seconds')) {
+        setErrorMsg('Çok fazla giriş denemesi yaptınız. Lütfen 1-2 dakika bekleyip tekrar deneyin.');
+      } else if (msg.includes('captcha')) {
+        setErrorMsg('Güvenlik doğrulaması başarısız oldu, lütfen tekrar deneyin.');
+      } else {
+        setErrorMsg('E-posta veya şifre hatalı.');
+      }
+      setCaptchaToken(null);
+      setCaptchaResetKey((k) => k + 1);
     } else {
       navigate('/');
     }
@@ -89,6 +109,8 @@ export default function Login() {
               <Link to="/forgot-password" className="text-xs font-bold text-indigo-400 hover:text-indigo-300 hover:underline transition-colors">Şifremi Unuttum</Link>
             </label>
           </div>
+
+          <TurnstileWidget onTokenChange={setCaptchaToken} resetKey={captchaResetKey} />
 
           <button
             type="submit"

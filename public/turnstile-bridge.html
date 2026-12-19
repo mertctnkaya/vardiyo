@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vardiyo Güvenlik Doğrulaması</title>
+    <style>
+      html, body {
+        background: transparent;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 65px;
+      }
+      #turnstile-root {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="turnstile-root"></div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var sitekey = (params.get('sitekey') || '').trim();
+        var widgetId = null;
+
+        function postToParent(type, token) {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(
+              { source: 'vardiyo-turnstile', type: type, token: token || null },
+              '*'
+            );
+          }
+        }
+
+        if (!/^[0-9A-Za-z_-]{10,100}$/.test(sitekey)) {
+          postToParent('error', null);
+          return;
+        }
+
+        window.onTurnstileLoad = function () {
+          if (!window.turnstile) {
+            postToParent('error', null);
+            return;
+          }
+          try {
+            widgetId = window.turnstile.render('#turnstile-root', {
+              sitekey: sitekey,
+              theme: 'dark',
+              appearance: 'interaction-only',
+              callback: function (token) {
+                postToParent('token', token);
+              },
+              'expired-callback': function () {
+                postToParent('expired', null);
+              },
+              'error-callback': function () {
+                postToParent('error', null);
+              }
+            });
+          } catch (e) {
+            postToParent('error', null);
+          }
+        };
+
+        window.addEventListener('message', function (event) {
+          var data = event.data;
+          if (!data || data.source !== 'vardiyo-turnstile-parent') return;
+          if (data.type === 'reset' && window.turnstile && widgetId !== null) {
+            try {
+              window.turnstile.reset(widgetId);
+            } catch (e) {
+              postToParent('error', null);
+            }
+          }
+        });
+      })();
+    </script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
+  </body>
+</html>
